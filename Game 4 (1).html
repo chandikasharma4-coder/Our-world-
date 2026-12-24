@@ -1,0 +1,1369 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Our Little Valley</title>
+<meta name="claude:search" content="A small 3D farming game in the browser. Walk two characters around a mountain valley, grow vegetables, pick apples, care for animals, fish, cook and complete missions. A cosy farm life game.">
+<style>
+/* Layout: full-screen 3D world; small HUD on top, joystick bottom-left, one action button bottom-right */
+:root{--paper:#fff8ea;--ink:#38291c;--leaf:#3f7d46;--sun:#f2b23e;--wood:#8a5a36;color-scheme:light}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#9fd3ee;color:var(--ink);font:15px/1.35 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;position:fixed;inset:0}
+canvas#map{pointer-events:none}
+button{font:600 13px system-ui,sans-serif;color:var(--ink);background:var(--paper);border:2px solid var(--wood);border-radius:12px;padding:9px 10px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sun)}
+.hud{position:fixed;left:8px;right:8px;display:flex;gap:4px;flex-wrap:wrap}
+#top{top:calc(10px + env(safe-area-inset-top,0px))}
+#coins{background:var(--paper);border:2px solid var(--wood);border-radius:12px;padding:7px 10px;font-weight:700}
+#homebtn{position:fixed;right:10px;top:calc(212px + env(safe-area-inset-top,0px));width:96px}
+#guide{position:fixed;left:8px;top:calc(134px + env(safe-area-inset-top,0px));background:var(--paper);border:2px solid var(--wood);border-radius:14px;padding:8px 10px;width:150px;text-align:center;z-index:4}
+#guide[hidden]{display:none}
+#arrow{display:inline-block;font-size:34px;line-height:1.1}
+#guide button{width:100%;margin-top:4px}
+#hint{position:fixed;left:12px;right:12px;top:calc(262px + env(safe-area-inset-top,0px));background:var(--paper);border-radius:12px;padding:8px 12px;text-align:center;pointer-events:none;opacity:.94}
+#map{position:fixed;inset:auto 10px auto auto;top:calc(108px + env(safe-area-inset-top,0px));width:96px;height:96px;border:2px solid var(--paper);border-radius:50%}
+#lobby{position:fixed;inset:0;z-index:20;overflow:auto;background:#cfe8d0ee;touch-action:pan-y;padding:20px 16px}
+.card{max-width:380px;margin:0 auto;background:var(--paper);border:3px solid var(--wood);border-radius:18px;padding:18px}
+.card h1{margin:0 0 8px;font:700 24px Georgia,serif}
+.card input,.card select,.card button{margin:5px 0;width:100%;box-sizing:border-box;padding:11px}
+.card input[type=color]{height:44px;padding:4px}
+#online{background:var(--paper);border:2px solid var(--wood);border-radius:12px;padding:7px 8px;font-size:12px;font-weight:600}
+#toast{position:fixed;left:30px;right:30px;top:35%;background:var(--ink);color:var(--paper);border-radius:12px;padding:10px;text-align:center;pointer-events:none}
+#update{position:fixed;left:40px;right:40px;top:28%;z-index:30;background:var(--sun);font-size:15px;padding:13px}
+#chat{position:fixed;left:10px;right:10px;top:10px;height:55%;z-index:12;display:flex;flex-direction:column;gap:8px;background:var(--paper);border:3px solid var(--wood);border-radius:18px;padding:12px;touch-action:pan-y}
+#chat[hidden],#call[hidden]{display:none}
+#chathead,#chatform{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#msgs{flex:1;overflow:auto}
+.m{margin:4px 0;padding:7px 10px;border-radius:12px;background:#e8f1dc;width:fit-content;max-width:80%;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.m.mine{margin-left:auto;background:#ffe3a6}
+#call{position:fixed;left:14px;right:14px;top:22%;z-index:25;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:var(--paper);border:3px solid var(--wood);border-radius:18px;padding:14px;text-align:center}
+#calltext{width:100%;font-weight:700}
+.drop{position:fixed;width:14px;height:18px;border-radius:50% 50% 55% 55%;background:#dff1ff66;border:1px solid #ffffffaa;pointer-events:none;animation:drip 1.1s ease-in forwards}
+@keyframes drip{to{transform:translateY(46px);opacity:0}}
+#dark{position:fixed;inset:0;background:#0a1030b0;color:#fff;font-size:44px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#dark[hidden],#feels[hidden],#hand[hidden]{display:none}
+.side{position:fixed;left:14px}
+#feel{bottom:calc(152px + env(safe-area-inset-bottom,0px))}
+#hand{bottom:calc(198px + env(safe-area-inset-bottom,0px))}
+#feels{position:fixed;left:10px;right:10px;bottom:calc(250px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;background:var(--paper);border:3px solid var(--wood);border-radius:18px;padding:10px}
+#stick{position:fixed;left:18px;bottom:calc(22px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:#fff6;border:2px solid #fff}
+#knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:var(--paper);border:2px solid var(--wood)}
+#act{position:fixed;right:16px;bottom:calc(38px + env(safe-area-inset-bottom,0px));width:112px;min-height:80px;border-radius:22px;background:var(--sun);font-size:16px}
+#act:disabled{opacity:.55}
+#act2{position:fixed;right:16px;bottom:calc(128px + env(safe-area-inset-bottom,0px));width:112px}
+#panel{position:fixed;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-height:68%;overflow:auto;background:var(--paper);border:3px solid var(--wood);border-radius:18px;padding:14px;touch-action:pan-y;z-index:5}
+#panel h2{margin:0 0 10px;font:700 20px Georgia,serif}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #0001}
+.row span{min-width:0}
+input,textarea,select{font:15px system-ui;padding:8px;border:2px solid var(--wood);border-radius:10px;width:100%;box-sizing:border-box;background:#fff;color:var(--ink);user-select:text;-webkit-user-select:text}
+</style>
+
+<div class="hud" id="top">
+  <div id="coins">🪙 0</div>
+  <button data-open="bag">🎒 Bag</button>
+  <button data-open="missions">📜 Missions</button>
+  <button data-open="people">👫 Us</button>
+  <button data-open="help">❓ Help</button>
+  <button id="chatbtn">💬 Chat</button>
+  <button id="callbtn">📞 Call</button>
+  <span id="online">⚪ Partner offline</span>
+</div>
+<canvas id="map" width="120" height="120" aria-label="Valley map"></canvas>
+<div id="hint">Drag the circle to walk. Swipe to look around. The map shows home (yellow) and the village (white).</div>
+<button id="homebtn">🏠 Find home</button>
+<div id="guide" hidden><div id="arrow">⬆️</div><div id="far"></div><button id="gohome">✨ Take me home</button></div>
+<div id="toast" hidden></div>
+<div id="dark" hidden>💤</div>
+<button id="feel" class="side">😊 Feel</button>
+<button id="hand" class="side" hidden>🤝 Hold hands</button>
+<div id="feels" hidden></div>
+<div id="chat" hidden>
+  <div id="chathead"><b>Our private chat</b><button id="chatclose">Close</button></div>
+  <div id="msgs" aria-live="polite"></div>
+  <form id="chatform"><input id="chattext" maxlength="300" placeholder="Type a message" aria-label="Message" autocomplete="off"><button>Send</button></form>
+</div>
+<div id="call" hidden>
+  <span id="calltext"></span>
+  <button id="answer">✅ Answer</button><button id="mute">🎙️ Mute</button><button id="hang">❌ End</button>
+  <audio id="voice" autoplay playsinline></audio>
+</div>
+<button id="update" hidden>🔄 New version. Tap to update</button>
+<div id="stick"><div id="knob"></div></div>
+<button id="act" disabled>…</button>
+<button id="act2" hidden>🌳 Care</button>
+<div id="panel" hidden></div>
+<div id="lobby"><div class="card">
+  <h1>Our Little Valley</h1>
+  <p id="msg" role="status">Loading…</p>
+  <div id="auth" hidden>
+    <input id="email" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
+    <input id="pass" type="password" placeholder="Password (6 or more letters)" aria-label="Password">
+    <button id="signin">Log in</button><button id="signup">Create new account</button>
+    <button id="forgot">Forgot password?</button>
+  </div>
+  <div id="reset" hidden>
+    <input id="newpass" type="password" placeholder="New password (6 or more letters)" aria-label="New password" autocomplete="new-password">
+    <button id="savepass">Save new password</button>
+  </div>
+  <div id="setup" hidden>
+    <p><b>Your character</b></p>
+    <input id="pname" maxlength="14" placeholder="Your name" aria-label="Your name">
+    <p>You start in plain work clothes. Sell vegetables and animals, then buy clothes at the village clothing shop.</p>
+    <label>Hair <input id="phair" type="color" value="#2b1d14"></label>
+    <select id="pstyle" aria-label="Style"><option value="0">Short hair</option><option value="1">Long hair</option><option value="2">Hair bun</option><option value="3">Farm hat</option></select>
+    <button id="create">Create our farm</button>
+    <p>Or join your partner:</p>
+    <input id="code" maxlength="8" placeholder="Invitation code" autocapitalize="characters" aria-label="Invitation code">
+    <button id="join">Join with code</button>
+    <button id="out2">Log out</button>
+  </div>
+  <button id="retry" hidden>Try again</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script>
+"use strict";
+if(!window.THREE){document.getElementById('hint').textContent='The 3D engine did not load. Check your internet and reload the page.';throw new Error('no three')}
+
+/* ========== UPDATE: change this number every time you upload a new version ========== */
+const VERSION=7;
+async function checkUpdate(){try{
+  const res=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});if(!res.ok)return;
+  const m=(await res.text()).match(/const VERSION=(\d+);/);
+  if(m&&+m[1]>VERSION){const b=document.getElementById('update');b.hidden=false;b.onclick=()=>location.replace(location.pathname+'?v='+m[1])}
+}catch(e){}}
+setTimeout(checkUpdate,4000);setInterval(()=>{if(!document.hidden)checkUpdate()},300000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+
+/* ========== 1. SAVE DATA ========== */
+const KEY='our-little-valley-v1';
+const fresh=()=>({coins:30,inv:{carrotSeed:4,tomatoSeed:3,strawberrySeed:2},plots:Array.from({length:12},()=>({s:'grass'})),
+  apples:[0,0,0,0],animals:{},stats:{},done:{},note:'',who:0,
+  people:[{name:'Sonam',shirt:'#d9574a',hair:'#2b1d14',style:0},{name:'Pema',shirt:'#3b7dbf',hair:'#4a2c18',style:1}]});
+let S=fresh();
+let saveKey=null; // set after log in: each account and farm has its own save
+let canSave=true;
+function save(){if(!saveKey)return;try{localStorage.setItem(saveKey,JSON.stringify(S))}catch(e){if(canSave){canSave=false;toast('This browser is not allowing saving')}}}
+
+/* ========== 2. GAME DATA ========== */
+const CROPS={carrot:{n:'Carrot',secs:45,sell:8,cost:3,color:0xf07c22},
+  tomato:{n:'Tomato',secs:90,sell:15,cost:6,color:0xd8362b},
+  strawberry:{n:'Strawberry',secs:150,sell:26,cost:10,color:0xe0294f},
+  potato:{n:'Potato',secs:70,color:0xcfa45e},chilli:{n:'Chilli',secs:60,color:0xc4161c}};
+const ITEMS={carrot:['🥕 Carrot',8],tomato:['🍅 Tomato',15],strawberry:['🍓 Strawberry',26],apple:['🍎 Apple',6],
+  egg:['🥚 Egg',9],milk:['🥛 Milk',14],fish:['🐟 Fish',18],meal:['🍲 Home meal',60],mushroom:['🍄 Mushroom',12],flower:['💐 Wildflowers',7],
+  carrotSeed:['🌱 Carrot seed',0],tomatoSeed:['🌱 Tomato seed',0],strawberrySeed:['🌱 Strawberry seed',0]};
+const MISSIONS=[
+  ['plant','Plant your first garden (4 seeds)',4,20],['harvest','Harvest 5 vegetables or berries',5,30],
+  ['apple','Collect 10 apples',10,30],['fish','Catch your first fish',1,25],
+  ['feed','Feed 3 animals',3,20],['cook','Cook a home meal together',1,50],['village','Visit the village across the river',1,20],['bridge','Find the hidden waterfall',1,40],['cave','Open the treasure in the cave',1,60]];
+
+/* ========== 3. SCENE, LIGHT AND SKY ========== */
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xa9d4ee);scene.fog=new THREE.Fog(0xa9d4ee,80,620);
+const camera=new THREE.PerspectiveCamera(58,1,.3,1400);
+function resize(){renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const hemi=new THREE.HemisphereLight(0xdcecff,0x4f6134,.62);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffeac4,.7);sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-34,right:34,top:34,bottom:-34,far:160});scene.add(sun);
+const skyU={top:{value:new THREE.Color(0x4a8fd8)},bottom:{value:new THREE.Color(0xc9e3f2)}};
+const sky=new THREE.Mesh(new THREE.SphereGeometry(1000,24,12),new THREE.ShaderMaterial({uniforms:skyU,side:THREE.BackSide,depthWrite:false,fog:false,
+  vertexShader:'varying float h;void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'uniform vec3 top;uniform vec3 bottom;varying float h;void main(){gl_FragColor=vec4(mix(bottom,top,pow(clamp(h*1.6,0.,1.),.7)),1.);}'}));
+scene.add(sky);
+const sunBall=new THREE.Mesh(new THREE.SphereGeometry(22,16,12),new THREE.MeshBasicMaterial({color:0xfff3c8,fog:false}));scene.add(sunBall);
+const clouds=new THREE.Group();scene.add(clouds);
+
+/* anime look: flat colour bands (cel shading) and dark outlines */
+const bands=new THREE.DataTexture(new Uint8Array([150,150,150,255, 205,205,205,255, 255,255,255,255]),3,1,THREE.RGBAFormat);
+bands.minFilter=bands.magFilter=THREE.NearestFilter;bands.needsUpdate=true;
+const toon=o=>new THREE.MeshToonMaterial(Object.assign({gradientMap:bands},o));
+const inkMat=new THREE.MeshBasicMaterial({color:0x2b1c2e,side:THREE.BackSide});
+function outline(root,t=.025,min=.2){const list=[];root.traverse(o=>{if(o.isMesh&&o.material!==inkMat)list.push(o)});
+  for(const m of list){const g=m.geometry;g.computeBoundingBox();const size=g.boundingBox.getSize(new THREE.Vector3()),c=g.boundingBox.getCenter(new THREE.Vector3());
+    if(Math.max(size.x,size.y,size.z)<min)continue;
+    const e=new THREE.Mesh(g,inkMat),k=v=>1+2*t/Math.max(v,.08);e.scale.set(k(size.x),k(size.y),k(size.z));
+    e.position.set(c.x*(1-e.scale.x),c.y*(1-e.scale.y),c.z*(1-e.scale.z));m.add(e)}
+  return root}
+const mats={};
+const mat=c=>mats[c]||(mats[c]=toon({color:c}));
+function mesh(geo,c,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+const box=(w,h,d,c,x,y,z,p)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z,p);
+const ball=(r,c,x,y,z,p)=>mesh(new THREE.SphereGeometry(r,10,8),c,x,y,z,p);
+const cyl=(a,b,h,c,x,y,z,p,n=8)=>mesh(new THREE.CylinderGeometry(a,b,h,n),c,x,y,z,p);
+const cone=(r,h,c,x,y,z,p,n=8)=>mesh(new THREE.ConeGeometry(r,h,n),c,x,y,z,p);
+let seed=7;const rnd=(a=0,b=1)=>a+(b-a)*((seed=(seed*16807)%2147483647)/2147483647);
+
+/* ========== 4. THE VALLEY: TERRAIN, RIVER, FORESTS ========== */
+/* round solid things (trunks, stones, bushes) kept in a grid so checking stays fast on phones */
+const grid=new Map(),cell=(x,z)=>Math.floor(x/8)+','+Math.floor(z/8);
+function block(x,z,rad){const c={x,z,r:rad};for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const k=cell(x+a*8,z+b*8);(grid.get(k)||grid.set(k,[]).get(k)).push(c)}}
+const hitsThing=(x,z)=>(grid.get(cell(x,z))||[]).some(c=>Math.hypot(x-c.x,z-c.z)<c.r+.3);
+const woodTrees=[],rocks=[];
+const RIVER_X=13,LIMIT=240,BRIDGES=[6,-70,80];
+const smooth=(a,b,v)=>{const t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)};
+const hash=(x,z)=>{const n=Math.sin(x*127.1+z*311.7)*43758.5453;return n-Math.floor(n)};
+function noise(x,z){const i=Math.floor(x),j=Math.floor(z),u=smooth(0,1,x-i),v=smooth(0,1,z-j);
+  return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v}
+const fbm=(x,z)=>noise(x,z)*.55+noise(x*2.1,z*2.1)*.28+noise(x*4.3,z*4.3)*.17;
+const riverX=z=>RIVER_X+smooth(22,60,Math.abs(z))*Math.sin((Math.abs(z)-22)*.035)*(z>0?22:-16);
+const FARMS=[[-85,60],[-75,-85],[80,95]],VILLAGE=[68,-12];
+const flatSpots=[[0,0,34],[VILLAGE[0],VILLAGE[1],34],...FARMS.map(f=>[f[0],f[1],20]),[-30,8,13],[0,-32,13],[-8,40,13],[-105,-45,13],[-30,-11,11],[38,29,13]];
+function terrain(x,z){
+  const r=Math.hypot(x,z*.82),d=Math.abs(x-riverX(z));
+  let h=fbm(x*.025+9,z*.025+4)*9-2.6;h=Math.max(0,h)*smooth(8,28,d);
+  for(const[a,b,s]of flatSpots)h*=smooth(s*.7,s*1.5,Math.hypot(x-a,z-b));
+  const m=smooth(140,330,r);
+  if(m>0){const ridge=1-Math.abs(fbm(x*.011,z*.011)*2-1);h+=m*(30+ridge*ridge*125+fbm(x*.05,z*.05)*14)*(.25+.75*smooth(10,75,d))}
+  if(z>-142&&d<7)h=h*smooth(4,7,d)-1.5*(1-smooth(2.5,5,d));
+  return h}
+/* a soft speckled texture so the ground does not look like flat paint */
+function speckle(size,n,colors,base){const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,size,size);
+  for(let i=0;i<n;i++){g.fillStyle=colors[i%colors.length];g.fillRect(rnd(0,size),rnd(0,size),rnd(1,3),rnd(1,4))}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t}
+const gGeo=new THREE.PlaneGeometry(900,900,220,220);gGeo.rotateX(-Math.PI/2);
+{const pos=gGeo.attributes.position,col=[],c=new THREE.Color();
+ const G1=new THREE.Color(0x6cc24a),G2=new THREE.Color(0xade35d),FOREST=new THREE.Color(0x3f9460),ROCK=new THREE.Color(0x9694ac),SNOW=new THREE.Color(0xf1f5f7),SAND=new THREE.Color(0xb8a77c);
+ for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),h=terrain(x,z);pos.setY(i,h);
+   const n=fbm(x*.07,z*.07),slope=Math.hypot(terrain(x+2,z)-h,terrain(x,z+2)-h)/2;
+   c.copy(G1).lerp(G2,smooth(.35,.7,n));
+   c.lerp(FOREST,smooth(12,35,h));c.lerp(ROCK,Math.max(smooth(.75,1.4,slope),smooth(55,80,h+n*20)));
+   c.lerp(SNOW,smooth(92,112,h+n*25));if(h<-.1)c.copy(SAND);col.push(c.r,c.g,c.b)}
+ gGeo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));gGeo.computeVertexNormals()}
+const gTex=speckle(128,2600,['#e6e6e6','#ffffff','#d2d2d2'],'#efefef');gTex.repeat.set(160,160);
+const ground=new THREE.Mesh(gGeo,toon({vertexColors:true,map:gTex}));ground.receiveShadow=true;scene.add(ground);
+/* ribbon: a strip that follows the river, a path or a waterfall */
+function ribbon(points,width,material,yOf){const v=[],uv=[],idx=[];let len=0;
+  points.forEach(([x,z],i)=>{const a=points[Math.max(0,i-1)],b=points[Math.min(points.length-1,i+1)];let tx=b[0]-a[0],tz=b[1]-a[1];const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;
+    if(i)len+=Math.hypot(x-points[i-1][0],z-points[i-1][1]);
+    for(const s of[-1,1]){const px=x-tz*s*width/2,pz=z+tx*s*width/2;v.push(px,yOf(px,pz),pz);uv.push(s>0?1:0,len/8)}
+    if(i){const k=i*2;idx.push(k-2,k-1,k,k-1,k+1,k)}});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  const m=new THREE.Mesh(g,material);m.receiveShadow=true;scene.add(m);return m}
+const line=(x1,z1,x2,z2,n=Math.ceil(Math.hypot(x2-x1,z2-z1)/2))=>Array.from({length:n+1},(_,i)=>[x1+(x2-x1)*i/n,z1+(z2-z1)*i/n]);
+const waterTex=speckle(128,420,['#bfe8f5','#e8fbff','#5fb4d8'],'#3f97c4');
+const waterMat=new THREE.MeshPhongMaterial({map:waterTex,shininess:110,specular:0xbbddee,transparent:true,opacity:.86,side:THREE.DoubleSide});
+const river=ribbon(Array.from({length:301},(_,i)=>{const z=-140+i*1.9;return[riverX(z),z]}),9,waterMat,()=>-.35);
+const riverRest=Float32Array.from(river.geometry.attributes.position.array);
+let riverHalf=4.5,waterY=-.35,summerShown=false,wetNow=0;
+/* in summer the river grows wider and higher */
+function setRiver(summer){if(summer===summerShown)return;summerShown=summer;riverHalf=summer?6:4.5;waterY=summer?.1:-.35;
+  const a=river.geometry.attributes.position;for(let i=0;i<a.count;i+=2){const l=i*3,rr=l+3,mx=(riverRest[l]+riverRest[rr])/2,mz=(riverRest[l+2]+riverRest[rr+2])/2;
+    for(const j of[l,rr]){a.array[j]=mx+(riverRest[j]-mx)*riverHalf/4.5;a.array[j+2]=mz+(riverRest[j+2]-mz)*riverHalf/4.5;a.array[j+1]=waterY}}
+  a.needsUpdate=true}
+const fallTex=speckle(128,700,['#ffffff','#e4f7ff','#9ed4ee'],'#bfe6f7');
+const fallMat=new THREE.MeshBasicMaterial({map:fallTex,transparent:true,opacity:.9,side:THREE.DoubleSide});
+const foam=[];
+function waterfall(x1,z1,x2,z2,w){ribbon(line(x1,z1,x2,z2,40),w,fallMat,(x,z)=>Math.max(terrain(x,z),0)+1);
+  for(let i=0;i<12;i++){const f=ball(rnd(.3,.9),0xffffff,x2+rnd(-w/2,w/2),.1,z2+rnd(-1.5,1.5));f.castShadow=false;foam.push(f)}}
+{const X=riverX(-140); // the great fall that feeds the river, on a rocky cliff
+ const sheet=new THREE.Mesh(new THREE.PlaneGeometry(8,30),fallMat);sheet.position.set(X,14,-139.5);scene.add(sheet);
+ for(let i=0;i<70;i++){const side=i%2?1:-1,y=rnd(0,27);{const rad=rnd(3,5.5),bx=X+side*(7+rnd(0,14)*(1-y/34)),bz=-143-rnd(0,4);ball(rad,[0x7c7f78,0x6d716b,0x8a877d][i%3],bx,y,bz);if(y<4)block(bx,bz,rad*.8)}}
+ for(let i=0;i<14;i++)ball(rnd(3,4.5),0x6d716b,X+rnd(-7,7),rnd(0,26),-145);
+ for(let i=0;i<22;i++){const f=ball(rnd(.3,1),0xffffff,X+rnd(-4,4),.1,-138.5+rnd(-.5,2));f.castShadow=false;foam.push(f)}}
+waterfall(-205,45,-142,45,5);waterfall(195,-120,133,-95,5); // falls from the side mountains
+for(const[x,z]of[[-140,45],[132,-94]]){const pool=new THREE.Mesh(new THREE.CircleGeometry(9,24),waterMat);pool.rotation.x=-Math.PI/2;pool.position.set(x,.12,z);scene.add(pool);
+  for(let i=0;i<20;i++){const a=i/20*6.28;{const rad=rnd(.6,1.6),bx=x+Math.cos(a)*10,bz=z+Math.sin(a)*10;ball(rad,0x85847a,bx,.2,bz);block(bx,bz,rad*.9);rocks.push({x:bx,z:bz,r:rad})}}}
+// wooden bridges
+for(const z of BRIDGES){const x=riverX(z);box(12,.25,3.2,0x9b673d,x,.32,z);
+  for(const s of[-1.5,1.5]){box(12,.12,.14,0x6f4526,x,1.25,z+s);for(let a=-5.6;a<=5.6;a+=1.87)box(.18,1.1,.18,0x6f4526,x+a,.75,z+s)}}
+box(2.6,.2,2,0x9b673d,RIVER_X-4.6,.1,-3); // fishing dock
+for(let z=-138;z<200;z+=3.4)for(const s of[-4.8,4.8]){if(BRIDGES.some(b=>Math.abs(z-b)<3)||Math.abs(z+3)<2.5&&Math.abs(z)<9)continue;{const rad=rnd(.25,.7),bx=riverX(z)+s+rnd(-.5,.5),bz=z+rnd(-1,1);ball(rad,0x93928a,bx,0,bz);if(rad>.4){block(bx,bz,rad);rocks.push({x:bx,z:bz,r:rad})}}}
+// dirt paths connecting everything
+const pathMat=toon({color:0xcfa46a,side:THREE.DoubleSide});
+const paths=[[-9,6,RIVER_X-5.5,6],[RIVER_X+5.5,6,VILLAGE[0],6],[VILLAGE[0],6,VILLAGE[0],-30],[-6,-4,-6,6],[-9,6,-30,30],[-30,30,-85,48],[-30,30,-135,43],
+  [-6,6,-35,-30],[-35,-30,-75,-70],[-35,-30,-142,-18],[VILLAGE[0],6,80,78],[VILLAGE[0],-30,125,-86]];
+for(const q of paths)ribbon(line(...q),2.2,pathMat,(x,z)=>terrain(x,z)+.1);
+// forests: pines, leafy trees and birches (instanced, so phones can draw thousands)
+const kinds=[
+  [[new THREE.CylinderGeometry(.18,.3,1.6,6),0x6b4a30,.8],[new THREE.ConeGeometry(1.5,2.2,8),0x2f8a5b,2.2],[new THREE.ConeGeometry(1.1,2,8),0x3ea366,3.3],[new THREE.ConeGeometry(.7,1.7,8),0x55bd72,4.3]],
+  [[new THREE.CylinderGeometry(.22,.34,2.2,6),0x74502f,1.1],[new THREE.IcosahedronGeometry(1.6,0),0x5cbb45,3],[new THREE.IcosahedronGeometry(1,0),0x86d657,4.1]],
+  [[new THREE.CylinderGeometry(.13,.2,3,6),0xe6e2d6,1.5],[new THREE.IcosahedronGeometry(1.05,1),0xffaecb,3.4],[new THREE.IcosahedronGeometry(.7,1),0xffd1e2,4.3]]];
+const dummy=new THREE.Object3D();
+
+function instanced(geo,color,list,lift,shadow){const im=new THREE.InstancedMesh(geo,mat(color),list.length);
+  list.forEach((t,i)=>{dummy.position.set(t[0],t[1]+lift*t[2],t[3]);dummy.rotation.set(0,t[0]*7,0);dummy.scale.setScalar(t[2]);dummy.updateMatrix();im.setMatrixAt(i,dummy.matrix)});
+  im.frustumCulled=false;im.castShadow=shadow;scene.add(im);return im}
+const farmClear=(x,z,m)=>[[-30,8],[0,-32],[-8,40],[-105,-45],[-30,-11],[38,29]].some(([a,b])=>Math.hypot(x-a,z-b)<13)||Math.hypot(x,z)<m||Math.hypot(x-VILLAGE[0],z-VILLAGE[1])<34||FARMS.some(f=>Math.hypot(x-f[0],z-f[1])<22)||Math.abs(x-riverX(z))<7||
+  Math.hypot(x+140,z-45)<14||Math.hypot(x-132,z+94)<14||Math.hypot(x+142,z+18)<12||
+  paths.some(([a,b,c,d])=>{const t=Math.max(0,Math.min(1,((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2)));return Math.hypot(x-a-(c-a)*t,z-b-(d-b)*t)<3.5});
+const near3=[[],[],[]],far3=[[],[],[]];
+for(let n=0;n<3400;){const x=rnd(-300,300),z=rnd(-300,300);
+  const h=terrain(x,z);if(h>68||farmClear(x,z,28))continue;
+  const r=Math.hypot(x,z);if(r<135&&fbm(x*.04+20,z*.04)<.52)continue; // open meadows between woods
+  const k=h>14?0:Math.floor(rnd(0,3));(r<110?near3:far3)[k].push([x,h-.15,rnd(.75,1.6),z]);n++}
+kinds.forEach((parts,k)=>[...near3[k],...far3[k]].forEach(t=>{const rad=(k===0?.85:.45)*t[2];block(t[0],t[3],rad);woodTrees.push({x:t[0],z:t[3],r:rad})}));
+kinds.forEach((parts,k)=>parts.forEach(([geo,color,lift])=>{instanced(geo,color,near3[k],lift,true);instanced(geo,color,far3[k],lift,false)}));
+// bushes, rocks and wildflowers
+function sprinkle(n,spread,min=18){const a=[];while(a.length<n){const x=rnd(-spread,spread),z=rnd(-spread,spread),h=terrain(x,z);if(h<40&&!farmClear(x,z,min))a.push([x,h,rnd(.6,1.5),z])}return a}
+{const bushes=sprinkle(700,170),stonesAt=sprinkle(350,220);
+instanced(new THREE.IcosahedronGeometry(.7,1),0x4b8136,bushes,.35,false);
+instanced(new THREE.DodecahedronGeometry(.8),0x8b897f,stonesAt,.2,false);
+bushes.forEach(t=>block(t[0],t[3],.6*t[2]));stonesAt.forEach(t=>{block(t[0],t[3],.75*t[2]);rocks.push({x:t[0],z:t[3],r:.75*t[2]})})}
+for(const c of[0xffffff,0xffd23f,0xf27ba6,0x9d7be0,0xe8553d]){const a=[];for(let i=0;i<14;i++){const[x,,,z]=sprinkle(1,120,14)[0];
+  for(let j=0;j<28;j++){const px=x+rnd(-4,4),pz=z+rnd(-4,4);if(Math.abs(px-riverX(pz))>6)a.push([px,terrain(px,pz),rnd(.7,1.3),pz])}}
+  instanced(new THREE.SphereGeometry(.12,6,4),c,a,.3,false)}
+// swaying grass that always surrounds you
+const wind={value:0};
+const bladeGeo=new THREE.ConeGeometry(.06,.42,3);bladeGeo.translate(0,.2,0);
+const bladeMat=toon({color:0xa6e25a});
+bladeMat.onBeforeCompile=sh=>{sh.uniforms.wind=wind;sh.vertexShader='uniform float wind;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+  '#include <begin_vertex>\ntransformed.x+=sin(wind*2.+instanceMatrix[3].x*.4+instanceMatrix[3].z*.3)*position.y*.35;')};
+const grass=new THREE.InstancedMesh(bladeGeo,bladeMat,5200);grass.frustumCulled=false;scene.add(grass);
+let grassAt=[1e9,0];
+function moveGrass(cx,cz){if(Math.hypot(cx-grassAt[0],cz-grassAt[1])<6)return;grassAt=[cx,cz];let i=0;const S0=1.1,bx=Math.round(cx/S0),bz=Math.round(cz/S0);
+  for(let a=-36;a<36;a++)for(let b=-36;b<36;b++){const x=(bx+a+hash(bx+a,bz+b))*S0,z=(bz+b+hash(bz+b,bx+a))*S0;
+    const bare=Math.abs(x-riverX(z))<5.5||(x>-4&&x<8&&z>-3&&z<8)||(x>-10&&x<-2&&z>-10&&z<-4);
+    dummy.position.set(x,terrain(x,z),z);dummy.rotation.set(0,a*b,0);dummy.scale.setScalar(bare||i>=5200?0:.6+hash(x,z)*.9);dummy.updateMatrix();
+    if(i<5200)grass.setMatrixAt(i++,dummy.matrix)}
+  grass.instanceMatrix.needsUpdate=true}
+for(let i=0;i<26;i++){const g=new THREE.Group();g.position.set(rnd(-450,450),rnd(120,190),rnd(-450,450));clouds.add(g);
+  for(let j=0;j<6;j++){const m=new THREE.Mesh(new THREE.SphereGeometry(rnd(9,17),8,6),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85,fog:false}));m.position.set(j*13-30,rnd(-3,5),rnd(-7,7));m.scale.y=.55;g.add(m)}}
+
+/* ========== 5. COTTAGE, STALL, MAILBOX, BENCH ========== */
+/* a traditional Bhutanese house: white earth walls, painted timber windows, wide raised roof, prayer flag */
+const panes=toon({color:0x8fd0f0,emissive:0x000000});
+const FLAG=[0x2f5fd0,0xffffff,0xd8362b,0x3f9a4a,0xf2c230];
+const LOOKS=[['Red roof',0x9c4a37,0x6b3a20,0x8c2f23],['Green roof',0x3f6b4a,0x6b3a20,0x8c2f23],['Blue roof',0x3d5f8a,0x5a3520,0xb23a2e],['Golden roof',0xc08a2e,0x7a3418,0x7a1f1f]];
+function bhutanHouse(x,z,w,stage=5,parent=scene,look=Math.abs(Math.round(x*3+z))%4){const[,ROOF,TIMBER,BAND]=LOOKS[look];const g=new THREE.Group();g.position.set(x,terrain(x,z),z);parent.add(g);
+  const d=w*.75,WHITE=0xf6f1e4,WOOD=TIMBER,RED=BAND,GOLD=0xd9a441;
+  if(stage>=1)box(w+.5,.35,d+.5,0x8b897f,0,.17,0,g);
+  if(stage>=2)box(w,1.9,d,WHITE,0,1.25,0,g);
+  if(stage>=3){box(w+.06,.22,d+.06,RED,0,2.3,0,g);box(w+.2,1.5,d+.2,WHITE,0,3.15,0,g);box(w+.3,.14,d+.3,WOOD,0,2.48,0,g);box(w+.3,.16,d+.3,WOOD,0,3.95,0,g);
+    for(let i=0;i<Math.round(w*2.4);i++)box(.09,.09,.2,GOLD,-w/2+i*(w/Math.round(w*2.4))+.2,4.08,d/2+.16,g)}
+  if(stage>=4){const front=d/2+.13;
+    box(w*.18,1.45,.12,WOOD,0,1.05,d/2+.04,g);box(w*.22,.16,.2,GOLD,0,1.85,d/2+.06,g);
+    for(const wx of[-.32,0,.32]){box(w*.24,1.05,.12,WOOD,wx*w,3.15,front,g);box(w*.15,.7,.04,0x6c8fa3,wx*w,3.08,front+.07,g).material=panes;
+      box(w*.19,.14,.1,RED,wx*w,3.5,front+.08,g);box(w*.11,.1,.11,GOLD,wx*w,3.62,front+.08,g);box(.05,.7,.06,GOLD,wx*w,3.08,front+.1,g)}
+    for(const wx of[-.31,.31]){box(w*.14,.7,.1,WOOD,wx*w,1.45,d/2+.03,g);box(w*.08,.45,.03,0x6c8fa3,wx*w,1.42,d/2+.09,g).material=panes}}
+  if(stage>=5){for(const px of[-1,0,1])for(const pz of[-1,1])box(.16,.8,.16,WOOD,px*w*.42,4.4,pz*d*.4,g);
+    const roof=new THREE.Shape([new THREE.Vector2(-d*.85,0),new THREE.Vector2(d*.85,0),new THREE.Vector2(0,w*.22)]);
+    const rg=new THREE.ExtrudeGeometry(roof,{depth:w+2,bevelEnabled:false});rg.translate(0,0,-(w+2)/2);
+    mesh(rg,ROOF,0,4.8,0,g).rotation.y=Math.PI/2;box(w+2.1,.1,d*1.72,GOLD,0,4.8,0,g);
+    cyl(.05,.05,1.6,WOOD,0,4.8+w*.22+.7,0,g);FLAG.forEach((c,i)=>box(.45,.16,.03,c,.26,4.8+w*.22+1.35-i*.18,0,g))}
+  outline(g,.04,1);return g}
+const homeGroup=new THREE.Group();scene.add(homeGroup);let homeLook=0;
+bhutanHouse(-6,-7,5,5,homeGroup,0);
+const smoke=Array.from({length:5},(_,i)=>ball(.18,0xeeeeee,-4.4,6+i,-8));
+
+// market stall
+box(2.4,.9,1,0x9b673d,2,.45,-7);for(const x of[.9,3.1])box(.14,2.3,.14,0x6f4526,x,1.15,-7.4);
+for(let i=0;i<6;i++)box(.44,.12,1.6,i%2?0xfff4e0:0xd9574a,.9+i*.44,2.35,-7);
+[0xf07c22,0xd8362b,0x86b83e].forEach((c,i)=>ball(.22,c,1.3+i*.65,1.05,-7));
+// mailbox
+box(.14,1,.14,0x6f4526,-2,.5,-3.5);box(.7,.45,.45,0xd9574a,-2,1.15,-3.5);
+// bench by the river
+box(.7,.15,2.2,0x9b673d,6.4,.55,11);box(.15,.8,2.2,0x9b673d,6.05,.95,11);for(const z of[10.1,11.9])box(.6,.5,.15,0x6f4526,6.4,.25,z);
+/* ---------- village, other couples' farms, cave, things to gather ---------- */
+const solids=[[-6,-7,3.4,2.7]];
+/* fences: each one is a line you cannot walk through (gaps stay open) */
+const fences=[[-20,-5,-8.8,-5],[-20,12,-8.8,12],[-20,-5,-20,12],[-9,-5,-9,.8],[-9,6.2,-9,12]];
+const hitsFence=(x,z)=>fences.some(([a,b,c,d])=>{const t=Math.max(0,Math.min(1,((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2)));return Math.hypot(x-a-(c-a)*t,z-b-(d-b)*t)<.4});
+function house(x,z,wall,roofC,w=4.4){bhutanHouse(x,z,w);solids.push([x,z,w/2+.4,w*.375+.45])}
+const[VX,VZ]=VILLAGE;
+[[-13,-9],[-2,-15],[10,-11],[-15,9],[13,9],[2,-30],[-14,-24]].forEach(([a,b],i)=>house(VX+a,VZ+b,[0xf0dfc0,0xe8c9a0,0xd8e0d0,0xf2d3c4][i%4],[0x7a4a8c,0x3b6d8f,0xa9443a,0x8a5a36][i%4]));
+cyl(2.2,2.4,.7,0x9a988f,VX,.35,VZ+4,scene,16);cyl(1.8,1.8,.1,0x5fb4d8,VX,.72,VZ+4,scene,16);cyl(.2,.3,1.6,0x9a988f,VX,1.2,VZ+4);
+for(const a of[-6,6]){box(2.6,.9,1.1,0x9b673d,VX+a,.45,VZ+2);for(let i=0;i<6;i++)box(.48,.12,1.8,i%2?0xfff4e0:a<0?0x3b7dbf:0xd9574a,VX+a-1.2+i*.48,2.4,VZ+2);
+  for(const e of[-1.2,1.2])box(.14,2.3,.14,0x6f4526,VX+a+e,1.15,VZ+1.5);[0,1,2,3].forEach(i=>ball(.22,[0xf07c22,0xd8362b,0x86b83e,0xf2c94c][i],VX+a-.8+i*.55,1.05,VZ+2))}
+FARMS.forEach(([x,z],i)=>{for(const s of[-12,12])for(const[a,b]of[[-12,-3],[3,12]])fences.push([x+a,z+s,x+b,z+s],[x+s,z+a,x+s,z+b]);
+  house(x-5,z-6,0xc98d55,[0x3b6d8f,0x7a4a8c,0x4f7a44][i],5);
+  for(let a=0;a<4;a++)for(let b=0;b<3;b++){box(1.9,.12,1.9,0x6e4a2e,x+a*2.2,.06,z+b*2.2);cone(.35,.7,0x4a9b3a,x+a*2.2,.45,z+b*2.2)}
+  for(let t=-12;t<=12;t+=2){for(const[px,pz]of[[x+t,z-12],[x+t,z+12],[x-12,z+t],[x+12,z+t]]){if(Math.abs(t)<3)continue;box(.18,1,.18,0x8a5a36,px,.5,pz);box(pz==z-12||pz==z+12?2:.08,.1,pz==z-12||pz==z+12?.08:2,0xa9774b,px,.75,pz)}}});
+// cave in the western mountain
+const CAVE=[-145,-18];
+for(let i=0;i<30;i++){const a=i/30*Math.PI*1.5+Math.PI*.25;{const rad=rnd(2,3.6),bx=CAVE[0]+Math.cos(a)*7,bz=CAVE[1]+Math.sin(a)*7,by=rnd(0,4);ball(rad,[0x6f6c66,0x827e75][i%2],bx,by,bz);block(bx,bz,rad*.75)}}
+const caveRoof=new THREE.Group();scene.add(caveRoof);
+for(let i=0;i<10;i++)ball(rnd(2.4,3.4),0x66635d,CAVE[0]+rnd(-6,1),rnd(6.5,8),CAVE[1]+rnd(-5,5),caveRoof);
+for(let i=0;i<14;i++){const c=cone(.3,rnd(.8,1.8),0x6fe3e0,CAVE[0]+rnd(-5,0),.6,CAVE[1]+rnd(-4,4));c.material=new THREE.MeshBasicMaterial({color:0x8ff2ee})}
+box(1.4,.8,.9,0x8a5a36,CAVE[0]-2,.4,CAVE[1]);box(1.45,.15,.95,0xf2c94c,CAVE[0]-2,.75,CAVE[1]);
+// wild mushrooms and flowers you can pick
+const wild=[[-40,22,'mushroom'],[-52,-20,'mushroom'],[-100,10,'mushroom'],[40,45,'mushroom'],[105,-55,'mushroom'],[-20,32,'flower'],[34,28,'flower'],[-60,-45,'flower'],[45,-55,'flower'],[-112,48,'flower']]
+  .map(([x,z,kind])=>{const g=new THREE.Group();g.position.set(x,terrain(x,z),z);scene.add(g);
+    for(let i=0;i<5;i++){const a=i*1.3,px=Math.cos(a)*.6,pz=Math.sin(a)*.6;
+      if(kind=='mushroom'){cyl(.1,.14,.4,0xf3ead6,px,.2,pz,g);ball(.28,0xc4412f,px,.45,pz,g).scale.y=.6}else{cyl(.03,.03,.6,0x4a9b3a,px,.3,pz,g);ball(.2,[0xf27ba6,0xffd23f,0x9d7be0][i%3],px,.65,pz,g)}}
+    return{x,z,kind,g,back:0}});
+const villagers=[]; // no computer villagers: only real players
+
+/* ========== 6. INSIDE THE COTTAGE (a second room far away) ========== */
+const IN={x:2000,z:0};
+box(10,.2,8,0xb9854f,IN.x,-.08,IN.z);
+box(10,3.4,.3,0xf1dcb6,IN.x,1.7,IN.z-4);box(.3,3.4,8,0xe8cfa5,IN.x-5,1.7,IN.z);box(.3,3.4,8,0xe8cfa5,IN.x+5,1.7,IN.z);
+box(2.4,.5,3.2,0x8a5a36,IN.x-3.5,.25,IN.z-2);box(2.2,.3,2.9,0x6c93c7,IN.x-3.5,.62,IN.z-1.9);box(1.8,.25,.6,0xffffff,IN.x-3.5,.86,IN.z-3.1);
+box(1.6,1.1,1.1,0x555a60,IN.x+3.8,.55,IN.z-3);cyl(.35,.3,.35,0x2f3236,IN.x+3.8,1.28,IN.z-3);
+box(1.8,.15,1.2,0x9b673d,IN.x+1.4,.85,IN.z);cyl(.12,.12,.85,0x6f4526,IN.x+1.4,.42,IN.z);
+for(const s of[-1.3,1.3])box(.6,.55,.6,0x6f4526,IN.x+1.4+s,.28,IN.z);
+box(3,.03,2.2,0xc25b52,IN.x-1,.04,IN.z+.8);box(1.6,2.4,.7,0x7a4a2a,IN.x-.6,1.2,IN.z-3.5);
+box(1.4,1,.05,0x9fd3ee,IN.x+1.8,2,IN.z-3.82);box(1.3,.05,.9,0x3f7d46,IN.x,.05,IN.z+3.6);
+for(const px of[-4.7,4.7])for(const pz of[-3.7,1]){box(.3,3.4,.3,0x8c2f23,IN.x+px,1.7,IN.z+pz);box(.6,.22,.6,0xd9a441,IN.x+px,3.2,IN.z+pz)}
+for(let i=0;i<20;i++)box(.3,.22,.08,[0xd9a441,0x3f9a4a,0x2f5fd0,0x8c2f23][i%4],IN.x-4.7+i*.5,3.25,IN.z-3.82);
+box(1.2,1,.5,0x8c2f23,IN.x-2.1,.5,IN.z-3.55);box(1.3,.12,.6,0xd9a441,IN.x-2.1,1.05,IN.z-3.55);for(let i=0;i<5;i++)cyl(.07,.05,.12,0xf2c94c,IN.x-2.55+i*.23,1.18,IN.z-3.4);
+cyl(.09,.09,2.1,0x2f3236,IN.x+4.3,2.3,IN.z-3.5);
+const fire=ball(.2,0xff8a1f,IN.x+3.8,.55,IN.z-2.4);fire.material=new THREE.MeshBasicMaterial({color:0xff8a1f});fire.visible=false;
+const steam=Array.from({length:6},()=>{const m=ball(.12,0xffffff,IN.x+3.8,1.6,IN.z-3);m.visible=false;return m});
+/* 1BHK: low walls make a bedroom (left), a hall (middle) and a kitchen (right) */
+box(.2,1.5,3.8,0xf1dcb6,IN.x-1.5,.75,IN.z-2.1);box(.3,.12,3.9,0x8c2f23,IN.x-1.5,1.56,IN.z-2.1);
+box(.2,1.5,3,0xf1dcb6,IN.x+2.7,.75,IN.z-2.5);box(.3,.12,3.1,0x8c2f23,IN.x+2.7,1.56,IN.z-2.5);
+box(2,.04,3.6,0xcfc6b4,IN.x+3.9,.05,IN.z-2.1);box(.9,.9,1.6,0x8a5a36,IN.x+4.45,.45,IN.z-1.2);for(let i=0;i<3;i++)cyl(.18,.14,.25,[0xb0b4b8,0xc08a2e,0x9c4a37][i],IN.x+4.45,1.05,IN.z-1.7+i*.5);
+const lamp=new THREE.PointLight(0xffc978,.6,14);lamp.position.set(IN.x,2.8,IN.z);scene.add(lamp);
+
+/* ========== 7. CHARACTERS AND ANIMALS ========== */
+function makePerson(p){const g=new THREE.Group(),legs=[],arms=[];
+  for(const s of[-.17,.17]){const l=new THREE.Group();l.position.set(s,.65,0);box(.24,.65,.26,0x3d4a63,0,-.32,0,l);g.add(l);legs.push(l)}
+  cyl(.27,.36,.75,p.shirt,0,1.03,0,g);
+  const kira=p.shirt==='#7a3f9d';cyl(.36,kira?.36:.42,kira?.62:.3,p.shirt,0,kira?.38:.58,0,g);cyl(.33,.33,.1,0x2b1d14,0,.76,0,g);
+  for(const s of[-.4,.4]){const a=new THREE.Group();a.position.set(s,1.32,0);box(.16,.6,.18,p.shirt,0,-.26,0,a);box(.2,.14,.22,0xffffff,0,-.49,0,a);ball(.1,0xe8b48a,0,-.62,0,a);g.add(a);arms.push(a)}
+  ball(.34,0xe8b48a,0,1.72,0,g);
+  for(const s of[-.125,.125]){const eye=(r,c,x,y,z,sx,sy)=>{const m=ball(r,c,x,y,z,g);m.scale.set(sx,sy,.3);m.castShadow=false;return m};
+    eye(.09,0xffffff,s,1.72,.31,.9,1.15);eye(.066,0x4a63c8,s,1.71,.333,.85,1.2);eye(.037,0x17110d,s,1.705,.349,.9,1.2);
+    eye(.022,0xffffff,s+.022,1.745,.362,1,1);eye(.085,p.hair,s,1.835,.315,1,.2);eye(.055,0xff9a9a,s*1.65,1.625,.285,1,.55)}
+  box(.08,.022,.02,0x9c3d3d,0,1.59,.312,g);
+  const top=ball(.37,p.hair,0,1.86,-.07,g);top.scale.y=.78;
+  for(const[x,y,z,tilt]of[[-.22,1.93,.24,-.45],[-.08,1.96,.3,-.15],[.08,1.96,.3,.2],[.22,1.93,.24,.5]])cone(.095,.24,p.hair,x,y,z,g,5).rotation.set(Math.PI,0,tilt);
+  for(const s of[-1,1])cone(.11,.42,p.hair,s*.32,1.7,0,g,5).rotation.set(Math.PI,0,s*.12);
+  if(p.style==1){box(.6,.55,.2,p.hair,0,1.6,-.25,g)}
+  if(p.style==2){ball(.18,p.hair,0,2.1,-.12,g)}
+  if(p.style==3){cyl(.5,.5,.06,0xe0bd72,0,1.97,0,g,16);cyl(.25,.3,.25,0xe0bd72,0,2.1,0,g,12)}
+  g.userData={legs,arms,walk:0};outline(g,.022,.15);scene.add(g);return g}
+let folk=S.people.map(makePerson);
+folk[S.who].position.set(-4,0,2);folk[1-S.who].position.set(-2.4,0,2);
+
+function animal(kind,x,z){const g=new THREE.Group();g.position.set(x,0,z);scene.add(g);
+  const legs=(w,d,h,c)=>{for(const a of[-w,w])for(const b of[-d,d])box(.14,h,.14,c,a,h/2,b,g)};
+  if(kind=='chicken'){ball(.3,0xfdf6e8,0,.38,0,g);ball(.18,0xfdf6e8,0,.68,.22,g);cone(.07,.16,0xf0a22e,0,.66,.43,g).rotation.x=Math.PI/2;box(.06,.12,.15,0xd8362b,0,.88,.22,g);legs(.1,0,.18,0xf0a22e)}
+  const oval=(r,c,x,y,z,sx,sy,sz,parent=g)=>{const m=ball(r,c,x,y,z,parent);m.scale.set(sx,sy,sz);return m};
+  const eyes=(w,y,z)=>{for(const s of[-w,w]){ball(.07,0xffffff,s,y,z,g);ball(.042,0x17110d,s*1.08,y,z+.045,g)}};
+  if(kind=='cow'){const W=0xf4efe6,D=0x33261f,PINK=0xeaa9a0;
+    oval(.55,W,0,1.02,-.05,1,.9,1.55);
+    for(const[x,y,z,r]of[[.43,1.2,-.35,.26],[-.45,1.05,.2,.24],[.2,1.38,.25,.2],[-.25,1.35,-.55,.22]])oval(r,D,x,y,z,x>0?.5:.6,.8,1.1);
+    oval(.3,W,0,1.25,.75,.9,1.1,1);oval(.3,W,0,1.5,1.05,.95,1,1.1);oval(.22,PINK,0,1.36,1.34,1.15,.75,.8);
+    for(const s of[-.09,.09])ball(.035,D,s,1.38,1.52,g);eyes(.17,1.6,1.3);
+    for(const s of[-1,1]){oval(.14,D,s*.36,1.62,.98,1.4,.55,.7);const h=cone(.06,.28,0xe2cfa0,s*.18,1.86,1,g);h.rotation.z=-s*.5}
+    oval(.22,PINK,0,.6,-.4,1.2,.8,1.2);for(const x of[-.1,.1])cyl(.035,.035,.12,PINK,x,.43,-.4,g);
+    box(.07,.75,.07,W,0,.85,-.95,g).rotation.x=.18;ball(.1,D,0,.45,-1.03,g);
+    for(const x of[-.3,.3])for(const z of[-.6,.5]){cyl(.11,.09,.65,W,x,.42,z,g);cyl(.1,.11,.14,D,x,.07,z,g)}}
+  if(kind=='sheep'){const WOOL=0xf6f1e3,SKIN=0xe8c9b4,FACE=0x4a3a31;
+    oval(.34,SKIN,0,.75,0,.95,.95,1.55); // the bare body, seen after shearing
+    const wool=new THREE.Group();g.add(wool);oval(.47,WOOL,0,.8,0,1,.95,1.4,wool);
+    for(let i=0;i<34;i++){const t=(i+.5)/34,y=1-2*t,rr=Math.sqrt(1-y*y),a=i*2.4;ball(.17,WOOL,Math.cos(a)*rr*.45,.8+y*.4,Math.sin(a)*rr*.62,wool)}
+    oval(.2,FACE,0,1.02,.72,.9,1.05,1.15);oval(.11,FACE,0,.94,.95,1,.8,1);eyes(.11,1.09,.89);
+    for(const s of[-1,1])oval(.1,FACE,s*.25,1.07,.66,1.6,.5,.8).rotation.z=-s*.35;
+    ball(.14,WOOL,0,1.22,.66,wool);ball(.12,WOOL,0,.85,-.68,g);
+    for(const x of[-.2,.2])for(const z of[-.3,.3]){cyl(.065,.055,.5,FACE,x,.3,z,g);cyl(.065,.07,.09,0x17110d,x,.045,z,g)}
+    g.userData.wool=wool}
+  if(kind=='horse'||kind=='whitehorse'){const c=kind=='horse'?0x8a4f27:0xe9e4da,m=kind=='horse'?0x2b1a10:0x8d8478;
+    box(.6,.65,1.5,c,0,1.15,0,g);box(.3,.8,.4,c,0,1.6,.75,g).rotation.x=.5;box(.32,.36,.7,c,0,1.95,1.1,g);box(.1,.75,.42,m,0,1.72,.58,g).rotation.x=.5;
+    for(const s of[-.11,.11])cone(.07,.22,c,s,2.22,.95,g);box(.16,.8,.16,m,0,1.05,-.85,g).rotation.x=.35;legs(.21,.55,.85,m);box(.66,.12,.6,0xb3123b,0,1.52,-.05,g)}
+  if(kind=='dog'){box(.4,.4,.8,0xb9773f,0,.55,0,g);ball(.27,0xb9773f,0,.85,.45,g);ball(.08,0x222222,0,.82,.73,g);for(const s of[-.2,.2])box(.1,.28,.12,0x6f4526,s,.95,.42,g);box(.09,.4,.09,0xb9773f,0,.85,-.45,g).rotation.x=-.6;legs(.14,.3,.36,0x8a5a36)}
+  outline(g,.022,.25);
+  return{kind,g,home:[x,z],tx:x,tz:z,wait:rnd(1,4)}}
+const beasts=[animal('chicken',-13,4),animal('chicken',-12,6),animal('chicken',-14,7),animal('cow',-15,-1),animal('sheep',-17,9),animal('dog',-3,-1)];
+// pen fence with a gap on the right side
+for(let x=-20;x<=-9;x+=1.4){for(const z of[-5,12]){box(.18,.9,.18,0x8a5a36,x,.45,z);box(1.4,.1,.08,0xa9774b,x+.7,.65,z)}}
+for(let z=-5;z<=12;z+=1.4){box(.18,.9,.18,0x8a5a36,-20,.45,z);box(.08,.1,1.4,0xa9774b,-20,.65,z+.7);if(z<1||z>6)box(.18,.9,.18,0x8a5a36,-9,.45,z)}
+
+/* ========== 8. APPLE TREES AND FARM PLOTS ========== */
+const plots=S.plots.map((p,i)=>{const x=-2+(i%4)*2.2,z=-1+Math.floor(i/4)*2.2;
+  const soil=box(1.9,.1,1.9,0x6fae4b,x,.05,z);soil.castShadow=false;const plant=new THREE.Group();plant.position.set(x,0,z);scene.add(plant);
+  return{x,z,soil,plant,key:''}});
+const ripe=p=>p.crop&&p.water&&now()-p.water>=CROPS[p.crop].secs*1000;
+function drawPlots(){S.plots.forEach((p,i)=>{const v=plots[i],g=p.water?Math.min(1,(now()-p.water)/(CROPS[p.crop].secs*1000)):0;
+  const key=p.s+p.crop+!!p.water+Math.floor(g*5);if(key===v.key)return;v.key=key;
+  v.soil.material=mat(p.s=='grass'?0x7ab955:p.water?0x4e3322:0x8b5e3b);
+  v.plant.clear();if(p.s!='planted')return;
+  for(const[a,b]of[[-.45,-.45],[.45,-.45],[-.45,.45],[.45,.45]]){const s=.35+g*.65;
+    cone(.22*s,.6*s,0x4a9b3a,a,.1+.3*s,b,v.plant);if(g>=1)ball(.2,CROPS[p.crop].color,a,p.crop=='carrot'?.18:.55,b+.14,v.plant)}})}
+
+/* ========== 9. HELPERS ========== */
+const $=id=>document.getElementById(id);
+const have=k=>S.inv[k]||0;
+let tt;function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,2600)}
+function hud(){$('coins').textContent='🪙 '+S.coins+(G?' · '+SEASONS[season()]:'')}
+
+/* ========== 10. WHAT CAN I DO HERE? ========== */
+let indoors=false,fishing=null;
+const near=(x,z,r)=>{const p=folk[S.who].position;return Math.hypot(p.x-x,p.z-z)<r};
+function goInside(v){indoors=v;const a=folk[S.who];
+  if(v)a.position.set(IN.x,0,IN.z+2.4);else a.position.set(door[0],0,door[1]);
+  snap=true;sendMe(true)}
+function action(){
+  if(riding[S.who])return['Get off horse',dismount];
+  if(resting)return resting.night?['💤 Sunrise in '+sunriseIn()+'s',null]:['Get up',getUp];
+  if(indoors){
+    if(near(IN.x,IN.z+3.6,1.3))return['Go outside',()=>goInside(false)];
+    if(near(IN.x+3.8,IN.z-3,2))return['Kitchen',()=>open('kitchen')];
+    if(hasFood()&&near(IN.x+1.4,IN.z,2.1))return['🍲 Eat together',eatTogether];
+    if(near(IN.x-3.5,IN.z-2,2.6))return[isNight()?'🛏️ Sleep':'🛏️ Rest',lieDown];
+    return null}
+  if(!G)return null;
+  if(near(SITE[0],SITE[1]+3.6,2.4))return houseStage()===5?['Go inside our house',()=>{door=[SITE[0],SITE[1]+3.6];goInside(true)}]:['🏠 Our house',()=>open('house')];
+  if(near(LAND[0],LAND[1]-1,3.6))return['🛖 Shelter',()=>open('shed')];
+  if(near(...GROUND,3.5))return['🎉 '+FESTIVALS[season()],()=>{dance();tell('dance',{})}];
+  for(let i=0;i<plots.length;i++){const v=plots[i];if(!near(v.x,v.z,1.15))continue;const p=S.plots[i];
+    if(p.s=='grass')return['Dig soil',()=>act('dig',{i})];
+    if(p.s=='soil')return['Plant seed',()=>open('seeds',i)];
+    if(ripe(p))return['Harvest',()=>act('harvest',{i})];
+    if(!p.water)return['Water',()=>act('water',{i})];
+    return['Growing '+Math.max(0,Math.ceil(CROPS[p.crop].secs-(now()-p.water)/1000))+'s',null]}
+  for(const t of Object.values(trees)){if(!near(t.x,t.z,t.shape==='bush'?1.3:2.1))continue;
+    if(t.stage===4)return['✋ Pick '+G.fruits[t.kind].name,async()=>{if(await act('pick',{tree:t.id})){startPick(S.who,t.id);if(joined)channel.send({type:'broadcast',event:'pick',payload:{s:S.who,id:t.id}})}},['Care',()=>open('tree',t.id)]];
+    return['Tree care',()=>open('tree',t.id)]}
+  for(const[k,[n,x,z]]of Object.entries(LANDS)){if(!G.land.includes(k)){if(near(x,z-7.6,3))return['Buy land',()=>open('land',k)];continue}
+    for(let i=0;i<6;i++){const id=k+'-'+i;if(!trees[id]&&near(...SPOTS[id],2))return['Plant tree',()=>open('sapling',id)]}}
+  for(const b of beasts){if(!near(b.g.position.x,b.g.position.z,1.7))continue;
+    if(b.kind=='dog')continue;
+    const a=G.animals.find(x=>x.id===b.id);if(!a)continue;
+    if(!a.ready)return['Feed '+b.kind,()=>act('feed',{id:a.id})];
+    if(now()<a.ready)return['Eating…',null];
+    return[b.kind=='chicken'?'🥚 Take egg':b.kind=='cow'?'🥛 Collect milk':'✂️ Shear sheep',()=>collect(a,b.kind)]}
+  for(let i=0;i<wild.length;i++){const w=wild[i];if(near(w.x,w.z,2)&&w.g.visible)return['Gather',async()=>{if(await act('gather',{i})){w.back=Date.now()+120000;w.g.visible=false}}]}
+  for(const k of keepers)if(near(k.x,k.z-1.8,2.6))return['Visit shop',()=>open('market',k.k,'buy')];
+  for(const v of villagers)if(near(v.g.position.x,v.g.position.z,2))return['Talk',()=>toast(v.name+': '+v.say)];
+  if(near(VILLAGE[0]-6,VILLAGE[1]+3,3)||near(VILLAGE[0]+6,VILLAGE[1]+3,3))return['Market',()=>open('market')];
+  if(near(CAVE[0]-1,CAVE[1],4))return S.done.cave?['Empty chest',null]:['Open chest',()=>act('visit',{item:'cave'})];
+  if(FARMS.some(f=>near(f[0],f[1],14)))return['Neighbour farm',()=>toast('Another couple will live here once online play is built')];
+  if(near(RIVER_X-4.5,-3,2.2))return fishing?(fishing.bite?['REEL IN!',()=>{fishing=null;caughtT=1;act('fish')}]:['Wait…',null])
+    :['Cast line',()=>{yaw=-1.1;const f=fishing={bite:false};setTimeout(()=>{if(fishing!==f)return;f.bite=true;buzz([150,80,150,80,150]);toast('Something is biting!');setTimeout(()=>{if(fishing===f){fishing=null;toast('It got away. Try again.')}},2200)},1800+Math.random()*3500)}];
+  if(near(-6,-4.4,1.8))return['Go inside',()=>{door=[-6,-3.4];goInside(true)}];
+  if(near(2,-6,2.2))return['Market',()=>open('market')];
+  if(near(-2,-3.5,1.3))return['Mailbox',()=>open('mail')];
+  if(near(6.6,11,1.8))return['Sit together',()=>{const f=folk[S.who];f.position.set(6.45,.1,10.5+S.who);f.rotation.y=Math.PI/2;sitting=true;toast('A quiet moment by the river')}];
+  if(near(horses[S.who].position.x,horses[S.who].position.z,2.2))return['🐎 Ride horse',mount];
+  const src=source();if(src)return[src[0],()=>gather(src)];
+  if(near(dog.g.position.x,dog.g.position.z,1.9))return['Pet dog',()=>toast('Your dog wags happily ❤️'),[dogFollows?'Stay here':'Follow me',()=>{dogFollows=!dogFollows;toast(dogFollows?'Your dog is coming with you':'Your dog will wait here')}]];
+  return null}
+let sitting=false,current=null,door=[-6,-3.4];
+$('act').onclick=()=>{const a=action();if(a&&a[1]){a[1]();showAction()}};
+$('act2').onclick=()=>{const a=action();if(a&&a[2])a[2][1]()};
+function showAction(){current=action();const t=current?current[0]:'Explore';if($('act').textContent!==t)$('act').textContent=t;$('act').disabled=!current||!current[1]||working;$('act2').hidden=!(current&&current[2]);if(current&&current[2])$('act2').textContent=current[2][0]==='Care'?'🌳 Care':current[2][0]}
+
+/* ========== 9b. SHARED FARM: everything that costs or earns is decided by the database ========== */
+let G=null,skew=0,working=false,pickAnim=null,panelNow=null,closeUp=0;
+const now=()=>Date.now()+skew;
+const CAP=()=>G&&have('basket')?60:30;
+const FRUIT_LOOK={apple:[0xd8362b,'tree'],pear:[0xc9d94a,'tree'],peach:[0xffa26b,'tree'],plum:[0x6b2d7a,'tree'],cherry:[0xb3123b,'tree'],apricot:[0xf7a01d,'tree'],
+  walnut:[0x8a7a3a,'tree'],persimmon:[0xf26a1b,'tree'],mulberry:[0x3d1538,'tree'],mandarin:[0xff8c00,'tree'],grape:[0x7a3f9d,'vine'],
+  strawberry:[0xe0294f,'bush'],raspberry:[0xd11e55,'bush'],blueberry:[0x3b55b8,'bush']};
+const SEASONS=['🌸 Spring','☀️ Summer','🍂 Autumn','❄️ Winter'],WEATHER=['sunny','gentle rain','mild','hail'];
+const season=()=>G?G.season%4:2;
+function apply(d){
+  G=d;skew=d.now-Date.now();S.coins=d.coins;S.stats=d.stats;S.done=d.done;
+  S.inv={};for(const r of d.inv)if(r.place==='bag')S.inv[r.item]=(S.inv[r.item]||0)+r.n;
+  S.plots=d.plots;syncTrees();syncAnimals();decorate();hud();drawPlots();
+  if(panelNow&&!$('panel').hidden&&panelNow[0]!=='confirm')open(...panelNow)}
+async function refresh(){if(!sb||!farm||working)return;const{data,error}=await sb.rpc('v_state');if(!error&&!working)apply(data)}
+async function act(action,args={}){
+  if(working)return false;working=true;const rid=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^Math.random()*16>>c/4).toString(16));
+  let res;
+  try{for(let t=0;t<2;t++){res=await sb.rpc('v_do',{p_action:action,p_args:args,p_rid:rid});if(!res.error||!/fetch|network/i.test(res.error.message))break}}
+  catch(e){res={error:e}}
+  working=false;
+  if(res.error){toast(friendly(res.error));refresh();return false}
+  apply(res.data);if(res.data.msg)toast(res.data.msg);
+  if(joined)channel.send({type:'broadcast',event:'sync',payload:{}});
+  return true}
+setInterval(()=>{if(!document.hidden&&G)refresh()},20000);
+
+/* ---------- valley clock and market hours ---------- */
+const valleyTime=()=>(now()/420000+.36)%1;
+const hhmm=d=>{const m=Math.floor(d*1440);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const marketOpen=()=>{const d=valleyTime();return d>=.25&&d<.8333};
+const opensIn=()=>Math.ceil(((.25-valleyTime()+1)%1)*420);
+
+/* ---------- shops ---------- */
+const SHOPS={fruit:['🥕 Fruit and vegetables','Aum Deki','Picked this morning, fresh and sweet!',0x4f9444],
+  seeds:['🌱 Seeds and farm supplies','Ap Dorji','Good seed, good harvest.',0x9b673d],
+  livestock:['🐄 Livestock market','Farmer Kinley','Be kind to them and they will be kind to you.',0xa9443a],
+  animal:['🥚 Animal products','Aum Yangzom','Fresh eggs, milk and cheese!',0xf2c94c],
+  clothing:['👘 Clothing shop','Lhamo the weaver','Handwoven on my own loom.',0x7a4a8c],
+  household:['🪔 Household goods','Ap Tandin','Make your cottage a home.',0x3b6d8f],
+  general:['🧺 General village store','Aum Pelden','Rice, sugar, and a bit of everything.',0xd9574a]};
+const STALL_X=[50,56,62,68,74,80,86],STALL_Z=10;
+const keepers=Object.keys(SHOPS).map((k,i)=>{const[title,who,,c]=SHOPS[k],x=STALL_X[i],z=STALL_Z,y=terrain(x,z);
+  box(3,.9,1,0x9b673d,x,y+.45,z);for(const e of[-1.4,1.4])box(.14,2.5,.14,0x6f4526,x+e,y+1.25,z+.9);
+  for(let j=0;j<7;j++)box(.45,.12,2,j%2?0xfff4e0:c,x-1.35+j*.45,y+2.55,z+.4);
+  const on=(dx,h,col,r=.2)=>ball(r,col,x+dx,y+h,z-.1);
+  if(k==='fruit')[0xd8362b,0xf07c22,0x86b83e,0xf2c94c,0x7a3f9d].forEach((col,j)=>on(-1+j*.5,1.1,col));
+  if(k==='seeds')for(let j=0;j<4;j++){box(.45,.55,.35,0xcbb68a,x-.9+j*.6,y+1.17,z);on(-.9+j*.6,1.5,0x4a9b3a,.12)}
+  if(k==='livestock'){for(const e of[-1,0,1])box(1,.5,.12,0xa9774b,x+e,y+1.15,z-.3);box(.9,.45,.6,0xe0bd72,x+2.2,y+.25,z)}
+  if(k==='animal'){for(let j=0;j<5;j++)on(-1+j*.3,1,0xfdf6e8,.13);cyl(.22,.22,.6,0xbfc6cc,x+.9,y+1.2,z)}
+  if(k==='clothing')[0xe8842a,0x7a3f9d,0x3f7d46,0xb3123b].forEach((col,j)=>box(.4,.9,.08,col,x-.9+j*.6,y+1.55,z+.85));
+  if(k==='household'){cyl(.2,.14,.35,0x8a5a36,x-.8,y+1.1,z);cone(.2,.4,0xf2a03c,x,y+1.1,z);box(.7,.12,.5,0xb3123b,x+.8,y+.98,z)}
+  if(k==='general')for(let j=0;j<3;j++)cyl(.28,.34,.55,[0xf1ead8,0xcbb68a,0xffffff][j],x-.8+j*.8,y+1.17,z);
+  const g=makePerson({shirt:'#'+c.toString(16).padStart(6,'0'),hair:i%2?'#2b1d14':'#999999',style:[2,3,0,1][i%4]});g.position.set(x,y,z+1);g.rotation.y=Math.PI;
+  solids.push([x,z,1.7,.7]);return{k,x,z}});
+
+/* ---------- fruit trees, orchard land ---------- */
+const LANDS={apple:['Apple orchard',-30,8,150],stone:['Peach and plum garden',0,-32,200],pear:['Pear and grape garden',-8,40,220],mountain:['Mountain fruit farm',-105,-45,300]};
+const SPOTS={a0:[-2,13],a1:[2.5,14],a2:[6.5,15.5],a3:[-6.5,15],h0:[-10,19],h1:[-6,21],h2:[-2,20],h3:[2,21],h4:[6,22],h5:[-14,-16],h6:[-9,-17],h7:[-3,-16],
+  h8:[3,-15],h9:[5,9],h10:[3,-11],h11:[6,-12],h12:[3,-21],v0:[55,-33],v1:[84,-30]};
+for(const[k,[,x,z]]of Object.entries(LANDS)){
+  for(const s of[-1,1]){for(const[a,b]of[[-9,-3],[3,9]])fences.push([x+a,z+7*s,x+b,z+7*s]);for(const[a,b]of[[-7,-2.4],[2.4,7]])fences.push([x+9*s,z+a,x+9*s,z+b])}for(let i=0;i<6;i++)SPOTS[k+'-'+i]=[x+(i%3)*5-5,z+Math.floor(i/3)*5-2.5];
+  for(let t=-8;t<=8;t+=2)for(const[px,pz,w,d]of[[x+t,z-7,1.6,.08],[x+t,z+7,1.6,.08],[x-9,z+t*.8,.08,1.6],[x+9,z+t*.8,.08,1.6]]){const y=terrain(px,pz);box(.16,.8,.16,0x8a5a36,px,y+.4,pz);if(Math.abs(t)>2)box(w,.08,d,0xa9774b,px,y+.6,pz)}
+  box(.14,1.2,.14,0x6f4526,x,terrain(x,z-7.6)+.6,z-7.6);box(1.4,.6,.12,0xf1dcb6,x,terrain(x,z-7.6)+1.35,z-7.6)}
+const trees={};
+function stageOf(t){const f=G.fruits[t.kind],grow=FRUIT_LOOK[t.kind][1]==='bush'?600:3600;
+  if(t.age<grow*.4)return['Small sapling',0];if(t.age<grow)return['Young tree',1];
+  const sn=season(),secs=G.seasonHours*3600,phase=((now()/1000/secs+G.seasonOffset)%1);
+  if(sn===f.ripe)return t.left?['Ripe! '+t.left+' left',4]:['Harvested',5];
+  if(sn===(f.ripe+3)%4)return phase<.5?['Flowering',2]:['Fruit growing',3];
+  return sn===(f.ripe+1)%4?['Resting after harvest',5]:['Waiting to flower',6]}
+function buildTree(id,kind,stage,left){const[x,z]=SPOTS[id],g=new THREE.Group();g.position.set(x,terrain(x,z),z);scene.add(g);
+  const[col,shape]=FRUIT_LOOK[kind],fruit=[],small=stage===0?.3:stage===1?.6:1,cold=season()===3&&kind!=='mandarin';
+  const leaf=stage===6?0x8fae5a:cold?0x8a7a55:kind==='walnut'?0x3f7a3a:kind==='peach'?0x6aa84f:0x4f9444;
+  if(shape==='tree'){cyl(.25,.35,1.6,0x74502f,0,.8,0,g);ball(1.4,leaf,0,2.6,0,g);ball(1,cold?leaf:0x5aa34c,.8,2.2,.3,g)}
+  else if(shape==='vine'){for(const a of[-1.2,1.2])box(.14,2.2,.14,0x6f4526,a,1.1,0,g);box(2.7,.1,.5,0x8a5a36,0,2.2,0,g);for(let i=0;i<7;i++)ball(.4,leaf,-1.2+i*.4,2.15,0,g).scale.y=.6}
+  else{for(const[a,b]of[[0,0],[.5,.3],[-.5,.2],[.2,-.45]])ball(.5,leaf,a,.4,b,g)}
+  const spot=i=>{const a=i*2.3;return shape==='tree'?[Math.cos(a)*1.48,2+(i%4)*.34,Math.sin(a)*1.48]:shape==='vine'?[-1.1+(i%8)*.31,1.75-(i%2)*.3,(i%2?.25:-.25)]:[Math.cos(a)*.75,.35+(i%3)*.22,Math.sin(a)*.75]};
+  if(stage===2)for(let i=0;i<14;i++)ball(.11,kind==='apple'||kind==='pear'?0xffffff:0xffc4dc,...spot(i),g);
+  if(stage===3)for(let i=0;i<8;i++)ball(.09,0x9ab84a,...spot(i),g);
+  if(stage===4)for(let i=0;i<left;i++)fruit.push(ball(shape==='bush'?.12:.17,col,...spot(i),g));
+  g.scale.setScalar(small);return{g,x,z,fruit,shape}}
+function syncTrees(){for(const[id,t]of Object.entries(G.trees)){if(!SPOTS[id])continue;const[label,stage]=stageOf(t),key=t.kind+stage+'-'+t.left+'-'+season();
+  if(trees[id]&&trees[id].key===key){trees[id].label=label;continue}
+  if(trees[id])scene.remove(trees[id].g);trees[id]=Object.assign(buildTree(id,t.kind,stage,t.left),{key,label,stage,kind:t.kind,id})}}
+/* hand reaching: reach up for trees, bend down for bushes, reach forward for vines */
+function startPick(who,id){const t=trees[id];if(!t)return;const f=folk[who];f.rotation.y=Math.atan2(t.x-f.position.x,t.z-f.position.z);
+  if(who===S.who){yaw=Math.atan2(f.position.x-t.x,f.position.z-t.z)+1.15;closeUp=now()+4000}
+  const b=ball(.15,FRUIT_LOOK[t.kind][0],t.x,t.g.position.y+(t.shape==='bush'?.5:2),t.z);
+  pickAnim=(pickAnim||[]).concat({who,t:0,shape:t.shape,ball:b,from:b.position.clone()})}
+function animatePick(dt){if(!pickAnim)return;pickAnim=pickAnim.filter(a=>{a.t+=dt*1.4;const f=folk[a.who],u=f.userData,k=Math.sin(Math.min(1,a.t)*Math.PI);
+  u.arms[1].rotation.x=-(a.shape==='tree'?2.8:a.shape==='vine'?1.9:.9)*k;if(a.shape==='tree')u.arms[0].rotation.x=-.6*k;
+  if(a.shape==='bush'){f.position.y-=.35*k;u.legs[0].rotation.x=u.legs[1].rotation.x=-.5*k}
+  const hand=f.position.clone().add(new THREE.Vector3(0,1.1,0));if(a.t>.4)a.ball.position.copy(a.from).lerp(hand,smooth(.4,1,a.t));
+  if(a.t<1)return true;scene.remove(a.ball);return false});if(!pickAnim.length)pickAnim=null}
+
+/* ---------- shorn sheep and real eggs ---------- */
+let shorn={};try{shorn=JSON.parse(localStorage.getItem(KEY+'-shorn'))||{}}catch(e){}
+function setShorn(id,on){if(!!shorn[id]===on)return;if(on)shorn[id]=1;else delete shorn[id];try{localStorage.setItem(KEY+'-shorn',JSON.stringify(shorn))}catch(e){}}
+function makeEgg(){const m=new THREE.Mesh(new THREE.SphereGeometry(.17,16,12),new THREE.MeshLambertMaterial({color:0xfff0d2,emissive:0x2a2418}));m.scale.y=1.35;scene.add(m);return m}
+const handEgg=makeEgg();handEgg.visible=false;let eggT=0;
+function farmFrame(dt){if(!G)return;
+  for(const b of beasts){if(b===dog)continue;const a=G.animals.find(x=>x.id===b.id);if(!a)continue;const ready=!!a.ready&&now()>=a.ready;
+    if(b.kind==='sheep'){if(ready)setShorn(a.id,false);b.g.userData.wool.visible=!shorn[a.id]}
+    if(b.kind==='chicken'){if(!b.egg)b.egg=makeEgg();b.egg.visible=ready;if(ready)b.egg.position.set(b.g.position.x+.55,groundY(b.g.position.x+.55,b.g.position.z+.2)+.23,b.g.position.z+.2)}}
+  if(eggT>0){eggT-=dt;const f=folk[S.who],a=f.rotation.y;handEgg.visible=eggT>0;f.userData.arms[1].rotation.set(-1.35,0,0);
+    handEgg.position.set(f.position.x+Math.sin(a)*.62-Math.cos(a)*.4,f.position.y+1.3,f.position.z+Math.cos(a)*.62+Math.sin(a)*.4);if(eggT<=0)f.userData.arms[1].rotation.set(0,0,0)}}
+async function collect(a,kind){if(!await act('collect',{id:a.id}))return;
+  if(kind==='sheep'){setShorn(a.id,true);tell('shorn',{id:a.id});toast('✂️ You got wool. Your sheep is bare now.')}
+  if(kind==='chicken'){eggT=3;toast('🥚 A fresh egg in your hand!')}buzz(60)}
+
+/* ---------- farm animals come from the database, so bought animals appear ---------- */
+const dog=beasts.find(b=>b.kind==='dog');for(const b of beasts)if(b!==dog)scene.remove(b.g);
+beasts.length=0;beasts.push(dog);
+function syncAnimals(){const ids=new Set(G.animals.map(a=>a.id));
+  for(let i=beasts.length-1;i>0;i--)if(!ids.has(beasts[i].id)){scene.remove(beasts[i].g);if(beasts[i].egg)scene.remove(beasts[i].egg);beasts.splice(i,1)}
+  for(const a of G.animals)if(!beasts.some(b=>b.id===a.id)){const b=animal(a.kind,-17+(a.id*37%7),-2+(a.id*53%11));b.id=a.id;beasts.push(b)}}
+
+/* ---------- furniture you buy appears inside the cottage ---------- */
+const decor={};
+const DECOR={rug:g=>box(2,.05,1.4,0xb3123b,IN.x+2.4,.06,IN.z+1.8,g),
+  table:g=>{box(1.1,.12,.8,0x6f4526,IN.x-2.6,.55,IN.z+1.6,g);box(.15,.5,.15,0x6f4526,IN.x-2.6,.25,IN.z+1.6,g);ball(.13,0xf2c94c,IN.x-2.6,.75,IN.z+1.6,g)},
+  plantpot:g=>{cyl(.25,.18,.4,0xa9443a,IN.x+4.3,.2,IN.z+2.6,g);ball(.35,0x4f9444,IN.x+4.3,.65,IN.z+2.6,g)},
+  shelf:g=>{box(.35,1.8,1.4,0x7a4a2a,IN.x-4.7,.9,IN.z+1,g);for(let i=0;i<5;i++)box(.2,.4,.18,[0xd9574a,0x3b7dbf,0xf2c94c][i%3],IN.x-4.5,1.4,IN.z+.5+i*.23,g)},
+  butterlamp:g=>{cyl(.14,.06,.2,0xf2c94c,IN.x+.9,1.04,IN.z,g);ball(.07,0xffb347,IN.x+.9,1.2,IN.z,g)}};
+function decorate(){for(const k in DECOR)if(!decor[k]&&G.inv.some(r=>r.item===k&&r.n>0)){decor[k]=new THREE.Group();scene.add(decor[k]);DECOR[k](decor[k])}}
+
+/* ---------- menus ---------- */
+const stars3=q=>'★'.repeat(q);
+const row=(t,b='')=>`<div class="row"><span>${t}</span>${b}</div>`;
+const btn=(label,attrs,off)=>`<button ${attrs} ${off?'disabled':''}>${label}</button>`;
+const named=i=>G.items[i].icon+' '+G.items[i].name;
+const qty={};
+const stepper=(key,max)=>`<span style="white-space:nowrap">${btn('−',`data-step="-1" data-key="${key}" data-max="${max}" aria-label="Less"`)} <b data-q="${key}">${qty[key]=Math.min(Math.max(1,qty[key]||1),Math.max(1,max))}</b> ${btn('+',`data-step="1" data-key="${key}" data-max="${max}" aria-label="More"`)}</span>`;
+const card=(top,controls)=>`<div style="padding:8px 0;border-bottom:1px solid #0001">${top}<div style="display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:5px">${controls}</div></div>`;
+function hoursLine(){return `<p>${marketOpen()?'🟢 Open':'🔴 Closed, opens in '+opensIn()+'s'} · 06:00–20:00 · valley time ${hhmm(valleyTime())}<br>Your wallet: 🪙 ${S.coins}</p>`}
+function marketHTML(shop,mode='buy'){
+  if(!shop)return '<h2>Village market</h2>'+hoursLine()+Object.entries(SHOPS).map(([k,v])=>row(v[0],btn('Visit',`data-shop="${k}"`))).join('')+'<p>'+btn('🧾 My transactions','data-open="history"')+'</p>';
+  const[title,who,line]=SHOPS[shop];
+  let h=`<h2>${title}</h2><p><b>${who}:</b> “${line}”</p>`+hoursLine()+'<p>'+btn('Buy',`data-shop="${shop}" data-mode="buy"`,mode==='buy')+' '+btn('Sell',`data-shop="${shop}" data-mode="sell"`,mode==='sell')+'</p>';
+  if(mode==='buy'){
+    const list=Object.entries(G.items).filter(([,v])=>v.shop===shop&&v.buy!=null).sort((a,b)=>a[1].name.localeCompare(b[1].name));
+    h+=list.map(([k,v])=>{const max=shop==='livestock'?1:Math.min(v.stock||0,Math.floor(S.coins/v.buy)||1,99);
+      return card(`<b>${v.icon} ${v.name}</b><br>🪙 ${v.buy} each · ${v.stock||0} left today${have(k)?' · you have '+have(k):''}`,stepper('b'+k,max)+btn('Buy',`data-ask="buy" data-item="${k}"`,!marketOpen()||!v.stock||S.coins<v.buy))}).join('')}
+  else{
+    const mine=G.inv.filter(r=>r.place==='bag'&&G.items[r.item].shop===shop&&G.items[r.item].sell[0]!=null&&shop!=='livestock');
+    h+=mine.map(r=>{const v=G.items[r.item];return card(`<b>${v.icon} ${v.name}</b> ${stars3(r.q)}<br>🪙 ${v.sell[r.q-1]} each · you have ${r.n}`,stepper('s'+r.item+r.q,r.n)+btn('Sell',`data-ask="sell" data-item="${r.item}" data-quality="${r.q}"`,!marketOpen()))}).join('');
+    if(shop==='livestock')h+=G.animals.map(a=>row(`${G.items[a.kind].icon} ${G.items[a.kind].name} from your farm · 🪙 ${G.items[a.kind].sell[0]}`,btn('Sell',`data-ask="sellAnimal" data-id="${a.id}" data-item="${a.kind}"`,!marketOpen()))).join('');
+    if(!mine.length&&!(shop==='livestock'&&G.animals.length))h+='<p>Nothing in your bag that this shop buys.</p>';
+    h+='<p>★★ sells for 25% more, ★★★ for 60% more. Selling 10 or more at once adds 10%.</p>'}
+  return h+'<p>'+btn('All shops','data-open="market"')+'</p>'}
+function bagHTML(){const fruit=Object.keys(G.fruits).reduce((n,k)=>n+have(k),0);
+  const list=(place,a,label)=>G.inv.filter(r=>r.place===place).map(r=>card(`${named(r.item)} ${stars3(r.q)} <b>× ${r.n}</b>`,
+    stepper(a+r.item+r.q,r.n)+btn(label,`data-move="${a}" data-item="${r.item}" data-quality="${r.q}"`)+(a==='store'&&['gho','kira','tego','hat'].includes(r.item)?btn('Wear',`data-wear="${r.item}"`):''))).join('');
+  return `<h2>My bag</h2><p>🧺 Fruit basket: ${fruit}/${CAP()}</p>`+(list('bag','store','Store at home')||'<p>Empty for now.</p>')+'<h2>House storage</h2>'+(list('house','unstore','Take out')||'<p>Nothing stored yet. Store fruit for winter here.</p>')}
+function open(kind,arg,mode){const P=$('panel'),y=panelNow&&String(panelNow)===String([kind,arg,mode].filter(x=>x!==undefined))?P.scrollTop:0;
+  if(!G&&!['people','mail','help','house','shed'].includes(kind))return toast('Opening your farm…');
+  P.hidden=false;panelNow=[kind,arg,mode].filter(x=>x!==undefined);let h='';
+  if(kind==='bag')h=bagHTML()+'<p>🪵 Wood '+stock('wood')+' · 🪨 Stone '+stock('stone')+' · 🟤 Earth '+stock('earth')+'</p>';
+  if(kind==='house')h=houseHTML();
+  if(kind==='shed')h=shedHTML();
+  if(kind==='help')h='<h2>How to play</h2>'+[
+    ['🕹️ Walk','Drag the round circle at the bottom left. Swipe the screen to look around.'],
+    ['🏠 Find home','Tap Find home under the map. Follow the arrow to the yellow light, or tap Take me home.'],
+    ['🟡 Big button','Walk close to something. The yellow button at the bottom right shows what you can do.'],
+    ['🥕 Grow food','At your garden: Dig soil, Plant seed, Water, wait, then Harvest.'],
+    ['💰 Earn coins','Cross a bridge to the village. Sell your vegetables, eggs, milk and animals.'],
+    ['👘 Clothes','Buy at the clothing shop, open your Bag, tap Wear.'],
+    ['🎣 Fishing','Go to the small wooden dock. Tap Cast line. When the float shakes, tap REEL IN!'],
+    ['🏔️ Explore','Try the mountains, the cave in the west and the waterfalls.'],
+    ['💬 Chat and 📞 Call','Both of you must be in the game. Allow the microphone when your phone asks.'],
+    ['🏠 Build our house','Go to the red dot on the map. Collect wood, stone and earth, then start. It takes 2 real days.'],
+    ['🛖 Animal land','The light brown dot on the map. Build the shelter and your animals move there.'],
+    ['🏊 Swimming','Walk into the river to swim. Not while it rains.'],
+    ['🎉 Festival','Stand under the flags in the village. The festival changes with the season.'],
+    ['🐕 Dog','Stand near your dog and tap Follow me or Stay here.'],
+    ['🔊 Sound','Turn your phone volume up. Sit on the bench to hear the river.'],
+    ['🐎 Horse','Your horse waits near your house. Walk close and tap Ride horse.'],
+    ['🏠 1BHK','Inside there is a bedroom, a hall and a kitchen. Pick your house design at the red map dot.'],
+    ['🛏️ Sleep','Go inside and walk to the bed. At night you sleep until sunrise.'],
+    ['🤝 Hands and feelings','Stand close and tap Hold hands. Your partner taps Accept. Tap Feel to show love, a hug and more.'],
+    ['💧 Wet','Rain and river water make you wet and dripping. You dry after a little while, faster inside the house.'],
+    ['📳 4D','Your phone can shake for actions, not for rain or thunder. You hear birds, crickets and thunder. Turn vibration on or off under Feel.'],
+    ['🔄 Update','When a yellow Update button appears, tap it to get the newest game. Your coins and farm stay saved.'],
+    ['👫 Play together','One person taps Create our farm. The other must NOT create a farm. They type the code (tap Us to see it) and tap Join with code.']
+  ].map(([t,d])=>'<div style="padding:7px 0;border-bottom:1px solid #0001"><b>'+t+'</b><br>'+d+'</div>').join('');
+  if(kind==='missions')h='<h2>Missions</h2>'+MISSIONS.map(([id,t,g,pay])=>row((S.done[id]?'✅ ':'▫️ ')+t+' (+'+pay+')',`<b>${S.done[id]?'Done':Math.min(S.stats[id]||0,g)+'/'+g}</b>`)).join('');
+  if(kind==='seeds')h='<h2>Choose a seed</h2>'+Object.entries(CROPS).map(([k,c])=>row(`${c.n} (${have(k+'Seed')} left, ${c.secs}s)`,btn('Plant',`data-plant="${k}" data-i="${arg}"`,!have(k+'Seed')))).join('')+'<p>Out of seeds? Visit the seed shop in the village.</p>';
+  if(kind==='market')h=marketHTML(arg,mode);
+  if(kind==='history')h='<h2>My transactions</h2>'+(G.log.map(l=>row(l.note+'<br><small>'+new Date(l.at).toLocaleString()+'</small>',`<b>${l.coins>0?'+':''}${l.coins}</b>`)).join('')||'<p>Nothing yet.</p>')+'<p>'+btn('All shops','data-open="market"')+'</p>';
+  if(kind==='tree'){const t=G.trees[arg],m=trees[arg],f=G.fruits[t.kind];
+    h=`<h2>${f.icon} ${f.name}</h2><p>${m.label}<br>Fruit season: ${SEASONS[f.ripe]}<br>Now: ${SEASONS[season()]}, ${WEATHER[G.weather]}</p>`+
+    row('💧 Water'+(t.watered?' ✅':''),btn('Water',`data-tree="waterTree" data-id="${arg}"`,t.watered))+
+    row(`💩 Fertiliser (${have('fertiliser')})`+(t.fert?' ✅':''),btn('Add',`data-tree="feedTree" data-id="${arg}"`,!have('fertiliser')))+
+    row('✂️ Prune'+(t.pruned?' ✅':''),btn('Prune',`data-tree="prune" data-id="${arg}"`,t.pruned||!have('shears')))+'<p>Care gives more fruit and more stars. Hail lowers the harvest.</p>'}
+  if(kind==='land'){const[n,,,cost]=LANDS[arg];h=`<h2>${n}</h2><p>Room for 6 trees. Both of you share this land.<br>Price: 🪙 ${cost}. You have 🪙 ${S.coins}.</p>`+btn('Buy this land',`data-ask="buyLand" data-id="${arg}"`,S.coins<cost)}
+  if(kind==='sapling')h='<h2>Plant a tree</h2>'+(Object.keys(G.fruits).filter(k=>have('sap_'+k)).map(k=>row(named('sap_'+k)+' × '+have('sap_'+k),btn('Plant',`data-sap="${k}" data-id="${arg}"`))).join('')||'<p>Buy saplings at the seed shop.</p>');
+  if(kind==='kitchen'){const fr=Object.keys(G.fruits).filter(k=>have(k));
+    h='<h2>Kitchen</h2>'+G.jobs.map(j=>row(named(j.item)+' '+stars3(j.q),j.ready<=now()?btn('Collect',`data-take="${j.id}"`):`<b>${Math.ceil((j.ready-now())/1000)}s</b>`)).join('')+
+    row('🍲 Home meal: 1 egg, 1 tomato, 1 carrot',btn('Cook','data-make="meal"'))+row('🍛 Ema datshi: 2 chilli, 1 cheese',btn('Cook','data-make="emadatshi"'))+
+    fr.map(k=>card(`<b>${named(k)}</b> × ${have(k)}`,btn('Juice (3)',`data-make="juice" data-item="${k}"`,have(k)<3)+btn('Jam (4+sugar)',`data-make="jam" data-item="${k}"`,have(k)<4||!have('sugar'))+btn('Dry (5)',`data-make="dried" data-item="${k}"`,have(k)<5))).join('')+
+    '<p>Juice 2 min · Jam 5 min · Dried 10 min. Sell them at the general store.</p>'}
+  if(kind==='confirm'){h=`<h2>Are you sure?</h2><p>${arg.text}</p><p>${btn('Yes, confirm','data-yes="1"')} ${btn('Cancel','data-back="1"')}</p>`}
+  if(kind==='mail')h='<h2>Our mailbox</h2><p>A note to yourself for now. Private chat comes in a later stage.</p><textarea id="note" rows="4" maxlength="400"></textarea><p><button data-note="1">Save note</button></p>';
+  if(kind==='people'){const p=S.people[S.who];h='<h2>The two of us</h2><p>Invitation code: <b style="font-size:22px;letter-spacing:2px;user-select:text;-webkit-user-select:text">'+farm.code+'</b><br>'+(partner?'Your partner has joined.':'Send this to your partner.')+'</p><p><b>Your character</b></p><input id="n0" maxlength="14" aria-label="Name"><p>New clothes: buy them at the village clothing shop, then tap Wear in your bag.</p><div class="row"><span>Hair colour</span><input type="color" id="h0" value="'+p.hair+'" style="width:70px;height:40px"></div><select id="s0" aria-label="Style">'+['Short hair','Long hair','Hair bun','Farm hat'].map((n,j)=>'<option value="'+j+'" '+(p.style==j?'selected':'')+'>'+n+'</option>').join('')+'</select><p><button data-people="1">Save my character</button> <button data-logout="1">Log out</button></p>'}
+  P.innerHTML=h+'<p><button data-close="1">Close</button></p>';P.scrollTop=y;
+  if(kind==='mail')$('note').value=S.note;
+  if(kind==='people')$('n0').value=S.people[S.who].name}
+let pending=null;
+function ask(text,action,args){pending={action,args,back:panelNow};open('confirm',{text})}
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset,P=$('panel');
+  if(d.open)open(d.open);
+  if(d.close){P.hidden=true;panelNow=null}
+  if(d.shop)open('market',d.shop,d.mode||'buy');
+  if(d.step){const v=Math.min(+d.max||1,Math.max(1,(qty[d.key]||1)+ +d.step));qty[d.key]=v;P.querySelector('[data-q="'+d.key+'"]').textContent=v}
+  if(d.ask==='buy'){const v=G.items[d.item],n=qty['b'+d.item]||1;ask(`Buy ${n} × ${named(d.item)} for 🪙 ${n*v.buy}?`,'buy',{item:d.item,n})}
+  if(d.ask==='sell'){const v=G.items[d.item],q=+d.quality,n=qty['s'+d.item+q]||1,sum=Math.round(v.sell[q-1]*n*(n>=10?1.1:1));ask(`Sell ${n} × ${named(d.item)} ${stars3(q)} for 🪙 ${sum}?`,'sell',{item:d.item,n,q})}
+  if(d.ask==='sellAnimal')ask(`Sell this ${named(d.item)} for 🪙 ${G.items[d.item].sell[0]}? It will leave your farm.`,'sellAnimal',{id:+d.id});
+  if(d.ask==='buyLand')ask(`Buy ${LANDS[d.id][0]} for 🪙 ${LANDS[d.id][3]}?`,'buyLand',{id:d.id});
+  if(d.back){const k=pending.back;pending=null;open(...k)}
+  if(d.yes&&pending){const p=pending;pending=null;b.disabled=true;panelNow=p.back;await act(p.action,p.args);if(panelNow)open(...panelNow)}
+  if(d.move){const q=+d.quality;await act(d.move,{item:d.item,q,n:qty[d.move+d.item+q]||1})}
+  if(d.wear){const p={...S.people[S.who]};if(d.wear==='hat')p.style=3;else p.shirt={gho:'#e8842a',kira:'#7a3f9d',tego:'#3f7d46'}[d.wear];await saveMe(p);panelNow=null}
+  if(d.plant){P.hidden=true;panelNow=null;await act('plant',{i:+d.i,item:d.plant})}
+  if(d.tree)await act(d.tree,{tree:d.id});
+  if(d.sap){P.hidden=true;panelNow=null;await act('plantTree',{tree:d.id,item:d.sap})}
+  if(d.make)startCooking({kind:d.make,item:d.item});
+  if(d.look){B.look=+d.look;B.lookAt=Date.now();changed();open('house')}
+  if(d.build==='house'&&enough('house')&&!B.start){B.start=Math.round(now());changed();open('house')}
+  if(d.build==='shed'&&B.shed<4&&(B.shed||enough('shed'))){B.shed++;chop=1;thud();changed();open('shed')}
+  if(d.take)await act('take',{id:+d.take});
+  if(d.note){S.note=$('note').value;save();toast('Note saved');P.hidden=true;panelNow=null}
+  if(d.people){saveMe({name:$('n0').value.trim()||S.people[S.who].name,shirt:S.people[S.who].shirt,hair:$('h0').value,style:+$('s0').value})}
+  if(d.logout)logout()});
+/* ========== CHAT AND VOICE CALL (only the two people on this farm) ========== */
+const chatKey=()=>saveKey+'-chat';
+let chatLog=[],unread=0;
+const partnerName=()=>partner?partner.name:'your partner';
+function tell(event,payload){if(channel&&joined)channel.send({type:'broadcast',event,payload:{...payload,s:S.who}})}
+function loadChat(){try{chatLog=JSON.parse(localStorage.getItem(chatKey()))||[]}catch(e){chatLog=[]}drawChat()}
+function keepChat(m){chatLog=chatLog.concat(m).slice(-100);try{localStorage.setItem(chatKey(),JSON.stringify(chatLog))}catch(e){}drawChat()}
+function drawChat(){const box=document.getElementById('msgs');box.textContent='';
+  for(const m of chatLog){const d=document.createElement('div');d.className='m'+(m.mine?' mine':'');d.textContent=m.text;box.append(d)}
+  if(!chatLog.length)box.textContent='No messages yet. You can send when your partner is in the game.';
+  box.scrollTop=box.scrollHeight;
+  document.getElementById('chatbtn').textContent=unread?'💬 Chat ('+unread+')':'💬 Chat'}
+function gotChat(p){if(!p||p.s!==1-S.who||typeof p.text!=='string')return;const open=!document.getElementById('chat').hidden;
+  if(!open){unread++;toast('💬 '+partnerName()+' sent a message')}
+  keepChat({text:p.text.slice(0,300),mine:false})}
+document.getElementById('chatbtn').onclick=()=>{if(!farm)return;document.getElementById('chat').hidden=false;unread=0;drawChat()};
+document.getElementById('chatclose').onclick=()=>{document.getElementById('chat').hidden=true};
+document.getElementById('chatform').onsubmit=e=>{e.preventDefault();const i=document.getElementById('chattext'),text=i.value.trim();if(!text)return;
+  if(!joined||!partnerHere)return toast('Your partner is not in the game now, so the message cannot be sent.');
+  tell('chat',{text});keepChat({text,mine:true});i.value=''};
+
+let call=null; // {id, state:'calling'|'ringing'|'connecting'|'talking', pc, mic, ice:[], timer}
+const RTC={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]};
+function callScreen(text){const el=id=>document.getElementById(id);el('call').hidden=!call;if(!call)return;
+  el('calltext').textContent=text;el('answer').hidden=call.state!=='ringing';el('mute').hidden=!call.mic;
+  el('hang').textContent=call.state==='ringing'?'❌ Decline':'❌ End'}
+function endCall(note,quiet){if(!call)return;const c=call;call=null;clearTimeout(c.timer);if(!quiet)tell('rtc',{t:'end',id:c.id});
+  if(c.mic)c.mic.getTracks().forEach(t=>t.stop());if(c.pc)c.pc.close();document.getElementById('voice').srcObject=null;
+  document.getElementById('mute').textContent='🎙️ Mute';callScreen();if(note)toast(note)}
+async function getMic(c){
+  try{const mic=await navigator.mediaDevices.getUserMedia({audio:true});if(call!==c){mic.getTracks().forEach(t=>t.stop());return false}c.mic=mic;return true}
+  catch(e){if(call===c)endCall('Please allow the microphone to make a call.');return false}}
+function makePeer(c){const pc=c.pc=new RTCPeerConnection(RTC);c.mic.getTracks().forEach(t=>pc.addTrack(t,c.mic));
+  pc.onicecandidate=e=>{if(e.candidate&&call===c)tell('rtc',{t:'ice',id:c.id,c:e.candidate.toJSON()})};
+  pc.ontrack=e=>{const a=document.getElementById('voice');a.srcObject=e.streams[0];a.play().catch(()=>{})};
+  pc.onconnectionstatechange=()=>{if(call!==c)return;
+    if(pc.connectionState==='connected'){clearTimeout(c.timer);c.state='talking';callScreen('🔊 Talking with '+partnerName())}
+    if(pc.connectionState==='failed')endCall('The call could not connect. Try the same Wi-Fi, or try again.')};
+  return pc}
+async function addIce(c){while(c.pc&&c.pc.remoteDescription&&c.ice.length){try{await c.pc.addIceCandidate(c.ice.shift())}catch(e){}}}
+document.getElementById('callbtn').onclick=async()=>{if(call)return;
+  if(!joined||!partnerHere)return toast('Your partner must be in the game to call.');
+  const c=call={id:Date.now()+'-'+S.who,state:'calling',ice:[]};callScreen('Calling '+partnerName()+'…');
+  if(!await getMic(c))return;callScreen('Calling '+partnerName()+'…');
+  c.timer=setTimeout(()=>{if(call===c)endCall('No answer.')},30000);tell('rtc',{t:'ring',id:c.id})};
+document.getElementById('answer').onclick=async()=>{const c=call;if(!c||c.state!=='ringing')return;c.state='connecting';callScreen('Connecting…');
+  if(!await getMic(c))return;callScreen('Connecting…');clearTimeout(c.timer);c.timer=setTimeout(()=>{if(call===c)endCall('The call could not connect.')},30000);
+  tell('rtc',{t:'accept',id:c.id})};
+document.getElementById('hang').onclick=()=>endCall('Call ended');
+document.getElementById('mute').onclick=()=>{if(!call||!call.mic)return;const t=call.mic.getAudioTracks()[0];t.enabled=!t.enabled;
+  document.getElementById('mute').textContent=t.enabled?'🎙️ Mute':'🔇 Unmute'};
+async function gotRtc(p){if(!p||p.s!==1-S.who)return;
+  if(p.t==='ring'){
+    if(call){ // both pressed Call at the same moment: player 1's call wins
+      if(call.state==='calling'&&S.who===1)endCall(null,true);else return}
+    const c=call={id:p.id,state:'ringing',ice:[]};c.timer=setTimeout(()=>{if(call===c)endCall('Missed call',true)},30000);
+    if(navigator.vibrate)navigator.vibrate([300,200,300]);return callScreen('📞 '+partnerName()+' is calling you')}
+  const c=call;if(!c||p.id!==c.id)return;
+  try{
+    if(p.t==='end')return endCall('Call ended',true);
+    if(p.t==='ice'){c.ice.push(p.c);return addIce(c)}
+    if(p.t==='accept'&&c.state==='calling'&&c.mic){c.state='connecting';callScreen('Connecting…');const pc=makePeer(c);
+      await pc.setLocalDescription(await pc.createOffer());tell('rtc',{t:'offer',id:c.id,sdp:pc.localDescription.sdp})}
+    if(p.t==='offer'&&c.state==='connecting'&&c.mic){const pc=makePeer(c);await pc.setRemoteDescription({type:'offer',sdp:p.sdp});
+      await pc.setLocalDescription(await pc.createAnswer());tell('rtc',{t:'answer',id:c.id,sdp:pc.localDescription.sdp});await addIce(c)}
+    if(p.t==='answer'&&c.pc){await c.pc.setRemoteDescription({type:'answer',sdp:p.sdp});await addIce(c)}
+  }catch(e){if(call===c)endCall('The call could not connect.')}}
+
+/* ========== BUILDING: our house and our animal shelter ========== */
+const wet0=()=>smooth(0,8,(Date.now()/1000%300)-200)*(1-smooth(0,8,(Date.now()/1000%300)-262));
+const SITE=[-30,-11],LAND=[38,29],PIT=[-23,-16],BUILD_MS=48*3600e3;
+const NEED={house:{wood:20,stone:12,earth:12},shed:{wood:10,stone:4,earth:0}};
+const blank=()=>({wood:[0,0],stone:[0,0],earth:[0,0],start:0,shed:0,look:-1,lookAt:0});
+const myLook=()=>B.look>=0?B.look:(farm?(+farm.id||0)%4:0); // every couple's farm starts with its own design
+let B=blank(),shown='';
+const buildKey=()=>KEY+'-build-'+(farm?farm.id:'x');
+const total=k=>B[k][0]+B[k][1];
+const stock=k=>total(k)-(B.start?NEED.house[k]:0)-(B.shed?NEED.shed[k]:0);
+function mergeBuild(o){if(!o)return;for(const k of['wood','stone','earth'])for(const i of[0,1])B[k][i]=Math.max(B[k][i],+(o[k]||[])[i]||0);
+  if(o.start)B.start=B.start?Math.min(B.start,+o.start):+o.start;B.shed=Math.min(4,Math.max(B.shed,+o.shed||0));if((+o.lookAt||0)>B.lookAt&&LOOKS[o.look]){B.look=+o.look;B.lookAt=+o.lookAt}keepBuild()}
+function keepBuild(){try{localStorage.setItem(buildKey(),JSON.stringify(B))}catch(e){}}
+function loadBuild(){B=blank();try{mergeBuild(JSON.parse(localStorage.getItem(buildKey())))}catch(e){}shown=''}
+const shareBuild=()=>tell('build',{b:B});
+function changed(){keepBuild();shareBuild()}
+const houseStage=()=>{if(!B.start)return 0;const k=(now()-B.start)/BUILD_MS;return k>=1?5:1+Math.floor(Math.max(0,k)*4)};
+const timeLeft=()=>{const m=Math.ceil((B.start+BUILD_MS-now())/60000);return Math.floor(m/60)+' h '+(m%60)+' min'};
+/* the two building places */
+const siteGroup=new THREE.Group(),shedGroup=new THREE.Group();scene.add(siteGroup,shedGroup);
+{const y=(x,z)=>terrain(x,z);
+  for(const a of[-4,4])for(const b of[-3,3]){box(.16,.9,.16,0x8a5a36,SITE[0]+a,y(...SITE)+.45,SITE[1]+b)}
+  cyl(1.6,1.8,.25,0x8a5a36,PIT[0],y(...PIT)+.12,PIT[1],scene,14);
+  const[x,z]=LAND;for(const[a,b,c,d]of[[-9,-7,9,-7],[-9,7,-3,7],[3,7,9,7],[-9,-7,-9,7],[9,-7,9,7]]){
+    fences.push([x+a,z+b,x+c,z+d]);const n=Math.round(Math.hypot(c-a,d-b)/1.5);for(let i=0;i<=n;i++)box(.18,1,.18,0x8a5a36,x+a+(c-a)*i/n,y(x,z)+.5,z+b+(d-b)*i/n);
+    for(const h of[.45,.8])box(c===a?.08:c-a,.08,c===a?d-b:.08,0xa9774b,x+(a+c)/2,y(x,z)+h,z+(b+d)/2)}}
+function drawBuild(){if(homeLook!==myLook()){homeLook=myLook();homeGroup.clear();bhutanHouse(-6,-7,5,5,homeGroup,homeLook)}
+  const key=houseStage()+'/'+B.shed+'/'+myLook();if(key===shown)return;shown=key;siteGroup.clear();shedGroup.clear();
+  const st=houseStage();if(st)bhutanHouse(SITE[0],SITE[1],6,st,siteGroup,myLook());
+  const[x,z]=[LAND[0],LAND[1]-3],y=terrain(x,z);
+  if(B.shed>=1)for(const a of[-3,0,3])for(const b of[-2,1.5])box(.25,2.2,.25,0x6b3a20,x+a,y+1.1,z+b,shedGroup);
+  if(B.shed>=2){box(6.2,1.7,.2,0xa9774b,x,y+.85,z-2,shedGroup);for(const a of[-3,3])box(.2,1.7,3.5,0xa9774b,x+a,y+.85,z-.25,shedGroup)}
+  if(B.shed>=3)box(2,.45,.6,0xe0bd72,x-1.5,y+.25,z-1.4,shedGroup);
+  if(B.shed>=4){const roof=box(7.2,.18,4.8,0x9c4a37,x,y+2.45,z-.25,shedGroup);roof.rotation.x=.09}}
+function rehome(){if(B.shed<4)return;let i=0;for(const b of beasts){if(b===dog)continue;if(b.home[0]<20){const x=LAND[0]-5+(i*3.3)%10,z=LAND[1]+1+(i%3)*1.8;b.home=[x,z];b.tx=x;b.tz=z;b.g.position.set(x,terrain(x,z),z)}i++}}
+function shedBlocked(x,z){return B.shed>=2&&(Math.abs(x-LAND[0])<3.4&&Math.abs(z-(LAND[1]-5))<.45||[-3,3].some(a=>Math.abs(x-LAND[0]-a)<.45&&Math.abs(z-(LAND[1]-3.25))<1.9))}
+/* gathering: each tree or stone rests for a while after you use it */
+const rest=new Map();
+function source(){const p=folk[S.who].position;
+  const t=woodTrees.find(t=>Math.hypot(p.x-t.x,p.z-t.z)<t.r+1.1&&!(rest.get(t)>Date.now()));if(t)return['🪓 Cut wood','wood',t,2];
+  const k=rocks.find(t=>Math.hypot(p.x-t.x,p.z-t.z)<t.r+1.1&&!(rest.get(t)>Date.now()));if(k)return['🪨 Take stone','stone',k,2];
+  if(near(...PIT,2.6)&&!(rest.get(PIT)>Date.now()))return['⛏️ Dig earth','earth',PIT,2];
+  return null}
+let chop=0;
+function gather([,kind,thing,n]){rest.set(thing,Date.now()+(thing===PIT?3000:60000));B[kind][S.who]+=n;chop=1;thud();changed();toast('+'+n+' '+kind+' (you have '+stock(kind)+')')}
+const needRow=(kind,k)=>row({wood:'🪵 Wood',stone:'🪨 Stone',earth:'🟤 Earth'}[k],'<b>'+Math.min(stock(k),NEED[kind][k])+'/'+NEED[kind][k]+'</b>');
+const enough=kind=>['wood','stone','earth'].every(k=>stock(k)>=NEED[kind][k]);
+function houseHTML(){return '<h2>Our Bhutanese house</h2><p>A 1BHK: one bedroom, a hall and a kitchen. Choose your design:</p>'+LOOKS.map((l,i)=>btn((i===myLook()?'✅ ':'')+l[0],'data-look="'+i+'"')).join(' ')+
+  (B.start?'<p><b>Building now.</b> '+(houseStage()<5?'Ready in '+timeLeft()+'.':'Finished!')+'</p>':
+   needRow('house','wood')+needRow('house','stone')+needRow('house','earth')+'<p>Cut wood from trees, take stones, and dig earth from the brown pit beside this place. It takes 2 days to build.</p>'+btn('Start building','data-build="house"',!enough('house')))}
+function shedHTML(){return '<h2>Our animal shelter</h2>'+(B.shed>=4?'<p>Finished! Your animals live here now.</p>':
+   (B.shed?'<p>Step '+B.shed+' of 4 done. Tap to hammer the next part.</p>'+btn('🔨 Build next part','data-build="shed"'):
+    needRow('shed','wood')+needRow('shed','stone')+btn('🔨 Start building','data-build="shed"',!enough('shed'))))}
+
+/* ========== COOKING AND EATING ========== */
+let cooking=null,eating=0,cooked=false;
+const SEATS=[[.1,0],[2.7,0]];
+function startCooking(args){const need=args.kind==='meal'?[['egg',1],['tomato',1],['carrot',1]]:args.kind==='emadatshi'?[['chilli',2],['cheese',1]]:[];
+  if(need.some(([k,n])=>have(k)<n))return toast('You do not have all the ingredients yet.');
+  $('panel').hidden=true;panelNow=null;const f=folk[S.who];f.position.set(IN.x+3.8,0,IN.z-1.9);f.rotation.y=Math.PI;cooking={t:6,args};toast('Cooking…')}
+const hasFood=()=>cooked||G&&(G.jobs.length||have('meal')||have('emadatshi'));
+function eatTogether(){const f=folk[S.who],[sx,sz]=SEATS[S.who];f.position.set(IN.x+sx,0,IN.z+sz);f.rotation.y=S.who?-Math.PI/2:Math.PI/2;eating=12;sendMe(true);
+  toast(partnerHere?'Enjoy your meal together ❤️':'Your food is ready. Your partner can sit on the other seat.');tell('eat',{})}
+function eatTogether0(){if(eating>0||resting)return;const f=folk[S.who],[sx,sz]=SEATS[S.who];f.position.set(IN.x+sx,0,IN.z+sz);f.rotation.y=S.who?-Math.PI/2:Math.PI/2;eating=12;sendMe(true);toast('Eating together ❤️')}
+function seated(f){return SEATS.some(([a,b])=>Math.abs(f.position.x-IN.x-a)<.25&&Math.abs(f.position.z-IN.z-b)<.25)}
+const bowls=SEATS.map(([a],i)=>cyl(.2,.12,.14,0x8a5a36,IN.x+(i?1.85:.95),1,IN.z));
+
+/* ========== FESTIVALS ========== */
+const FESTIVALS=['Paro Tshechu','Haa Summer Festival','Thimphu Tshechu','Losar (New Year)'];
+const GROUND=[VILLAGE[0],VILLAGE[1]+11];
+let dancing=0;
+for(let s2=0;s2<2;s2++){const z=GROUND[1]-4+s2*8;for(const a of[-6,6])cyl(.08,.1,3.6,0x6b3a20,GROUND[0]+a,1.8,z);for(let i=0;i<22;i++){const k=i/21;box(.4,.35,.04,FLAG[i%5],GROUND[0]-6+k*12,3.5-Math.sin(k*Math.PI)*.6,z)}}
+function dance(){dancing=14;music();toast('Happy '+FESTIVALS[season()]+'! 🎉'+(['gho','kira','tego'].some(k=>G&&G.inv.some(x=>x.item===k))?'':' Buy a gho or kira to dress up.'))}
+
+/* ========== SOUNDS (made by the phone, no files) ========== */
+let audio=null,riverGain,rainGain;
+function startSound(){if(audio){if(audio.state==='suspended')audio.resume();return}const A=window.AudioContext||window.webkitAudioContext;if(!A)return;audio=new A();
+  const buf=audio.createBuffer(1,audio.sampleRate*3,audio.sampleRate),d=buf.getChannelData(0);let last=0;for(let i=0;i<d.length;i++){last=(last+.12*(Math.random()*2-1))/1.12;d[i]=last*3}
+  const noise=(type,freq)=>{const src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();src.buffer=buf;src.loop=true;f.type=type;f.frequency.value=freq;g.gain.value=0;src.connect(f).connect(g).connect(audio.destination);src.start(0,Math.random()*2);return g};
+  riverGain=noise('lowpass',900);rainGain=noise('highpass',1500)}
+addEventListener('pointerdown',startSound);
+function tone(freq,at,len,vol=.12,type='sine'){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(audio.destination);o.start(t);o.stop(t+len)}
+function thud(){buzz(40);tone(110,0,.18,.3,'triangle')}
+function music(){const n=[392,440,523,587,523,440,392,330];for(let i=0;i<48;i++){tone(n[(i*3+(i>>3))%8],i*.29,.3,.09,'triangle');if(i%4===0)tone(98,i*.29,.35,.25)}}
+
+function pose(f,sitLegs){const u=f.userData;if(sitLegs){u.legs[0].rotation.x=u.legs[1].rotation.x=-1.45}}
+let soundT=0;
+function worldFrame(dt){
+  drawBuild();rehome();
+  const me=folk[S.who];
+  for(const f of folk){const x=f.position.x,z=f.position.z,swim=!indoors&&x<500&&deep(x,z);
+    f.rotation.order='YXZ';f.rotation.x=swim?1.15:0;
+    if(swim){const u=f.userData;u.arms[0].rotation.x=-1.6+Math.sin(T*5)*1.5;u.arms[1].rotation.x=-1.6-Math.sin(T*5)*1.5;u.legs[0].rotation.x=Math.sin(T*9)*.4;u.legs[1].rotation.x=-Math.sin(T*9)*.4}
+    if(x>500&&seated(f)){pose(f,true);f.position.y=-.1}}
+  if(cooking){cooking.t-=dt;fire.visible=true;fire.scale.setScalar(1+Math.sin(T*20)*.2);me.userData.arms[1].rotation.x=-1.3+Math.sin(T*8)*.3;me.userData.arms[0].rotation.x=-.9;
+    if(cooking.t<=0){const c=cooking;cooking=null;act('make',c.args).then(ok=>{if(ok){cooked=true;toast('The food is cooking. Sit at the table and eat together.')}})}}
+  else fire.visible=false;
+  steam.forEach((m,i)=>{const k=(T*.6+i/6)%1;m.visible=!!cooking;m.position.set(IN.x+3.8+Math.sin(k*6+i)*.15,1.5+k*1.4,IN.z-3);m.scale.setScalar(.4+k)});
+  if(eating>0){eating-=dt;me.userData.arms[1].rotation.x=-1.2-Math.max(0,Math.sin(T*3))*.9;if(eating<=0){toast('That was delicious');cooked=false}}
+  bowls.forEach(b=>b.visible=eating>0);
+  if(dancing>0){dancing-=dt;const u=me.userData;u.arms[0].rotation.z=-1.8+Math.sin(T*4)*.5;u.arms[1].rotation.z=1.8+Math.sin(T*4)*.5;u.legs[0].rotation.x=Math.max(0,Math.sin(T*7))*-.7;u.legs[1].rotation.x=Math.max(0,-Math.sin(T*7))*-.7;me.rotation.y+=dt*1.6;
+    if(dancing<=0)u.arms[0].rotation.z=u.arms[1].rotation.z=0}
+  if(chop>0){chop-=dt*2.5;me.userData.arms[1].rotation.x=-2.4*Math.max(0,chop)}
+  if(audio&&(soundT+=dt)>.2){soundT=0;const d=indoors?99:Math.abs(me.position.x-riverX(me.position.z));
+    const close=Math.max(0,1-d/18),level=close*(sitting?.55:.16)*(summerShown?1.5:1);
+    riverGain.gain.setTargetAtTime(level,audio.currentTime,.3);rainGain.gain.setTargetAtTime(wetNow*(indoors?.12:.4),audio.currentTime,.5)}}
+
+/* ========== SLEEPING, DAY AND NIGHT ========== */
+const dayNow=()=>(Date.now()/420000+.36)%1; // one full day and night takes 7 minutes
+const isNight=()=>{const d=dayNow();return d<.25||d>=.77};
+const sunriseIn=()=>Math.ceil(((.25-dayNow()+1)%1)*420);
+let resting=null;
+const BEDS=[[-3.95,-1.35],[-3.05,-1.35]];
+function lieDown(){const f=folk[S.who],[bx,bz]=BEDS[S.who];dropHands(true);resting={night:isNight()};f.position.set(IN.x+bx,.95,IN.z+bz);f.rotation.y=0;sendMe(true);
+  toast(resting.night?'Good night. You will wake up at sunrise.':'Having a little rest.')}
+function getUp(){if(!resting)return;resting=null;const f=folk[S.who];f.rotation.x=0;if(indoors)f.position.set(IN.x-1.92,0,IN.z-1);$('dark').hidden=true;sendMe(true)}
+const inBed=f=>f.position.x>500&&f.position.y>.6&&BEDS.some(([a,b])=>Math.abs(f.position.x-IN.x-a)<.3&&Math.abs(f.position.z-IN.z-b)<.3);
+const moon=new THREE.Mesh(new THREE.SphereGeometry(16,16,12),new THREE.MeshBasicMaterial({color:0xe8edf7,fog:false}));scene.add(moon);
+
+/* ========== "4D": the phone shakes and the valley makes sounds ========== */
+let shake=true;try{shake=localStorage.getItem('olv-shake')!=='off'}catch(e){}
+function buzz(pattern){if(shake&&navigator.vibrate)try{navigator.vibrate(pattern)}catch(e){}}
+
+/* ========== HOLDING HANDS ========== */
+let hand=null,handT=0; // null, 'asked', 'offer', 'lead', 'follow'
+const other=()=>folk[1-S.who];
+const apart=()=>Math.hypot(folk[S.who].position.x-other().position.x,folk[S.who].position.z-other().position.z);
+function dropHands(tellThem){if(!hand)return;hand=null;for(const f of folk)f.userData.arms.forEach(a=>a.rotation.z=0);if(tellThem)tell('hand',{t:'end'})}
+$('hand').onclick=()=>{
+  if(!hand){hand='asked';handT=12;tell('hand',{t:'ask'});toast('You reach for '+partnerName()+"'s hand…")}
+  else if(hand==='offer'){hand='follow';tell('hand',{t:'yes'});buzz([80,120,80]);toast('Holding hands ❤️ Move your circle to let go.')}
+  else dropHands(true)};
+function gotHand(p){if(!p||p.s!==1-S.who)return;
+  if(p.t==='ask'){if(resting)return;if(hand==='asked'&&S.who===0)return;hand='offer';handT=12;buzz([60,80,60]);toast(partnerName()+' wants to hold your hand 🤝')}
+  if(p.t==='yes'&&hand==='asked'){hand='lead';buzz([80,120,80]);toast('Holding hands ❤️ You lead the way.')}
+  if(p.t==='end'&&hand){dropHands(false);toast('You let go of hands')}}
+
+/* ========== SHOWING FEELINGS ========== */
+const FEELS={love:['❤️','Love'],happy:['😊','Happy'],laugh:['😂','Laugh'],sad:['😢','Sad'],upset:['😠','Upset'],hug:['🤗','Hug'],wave:['👋','Wave']};
+const acting=[null,null],bubbles=[0,1].map(()=>{const c=document.createElement('canvas');c.width=c.height=128;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false}));sp.scale.set(1.3,1.3,1);sp.visible=false;scene.add(sp);return{c,sp}});
+function showFeel(who,k){if(!FEELS[k])return;const b=bubbles[who],g=b.c.getContext('2d');g.clearRect(0,0,128,128);g.fillStyle='#fff8ea';g.beginPath();g.arc(64,64,60,0,7);g.fill();
+  g.font='72px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(FEELS[k][0],64,70);b.sp.material.map.needsUpdate=true;
+  acting[who]={k,t:4};
+  if((k==='hug'||k==='love')&&other().visible&&apart()<4){const a=folk[who],o=folk[1-who];a.rotation.y=Math.atan2(o.position.x-a.position.x,o.position.z-a.position.z)}}
+$('feel').onclick=()=>{const box=$('feels');if(!box.hidden){box.hidden=true;return}
+  box.innerHTML=Object.entries(FEELS).map(([k,[i,n]])=>'<button data-feel="'+k+'">'+i+' '+n+'</button>').join('')+'<button data-shake="1">📳 Vibration: '+(shake?'on':'off')+'</button>';box.hidden=false};
+$('feels').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('feels').hidden=true;
+  if(b.dataset.shake){shake=!shake;try{localStorage.setItem('olv-shake',shake?'on':'off')}catch(x){}return toast('Vibration '+(shake?'on':'off'))}
+  if(resting)return toast('Shh, you are resting');
+  showFeel(S.who,b.dataset.feel);tell('feel',{k:b.dataset.feel})};
+function gotFeel(p){if(!p||p.s!==1-S.who||!FEELS[p.k])return;showFeel(p.s,p.k);toast(partnerName()+': '+FEELS[p.k].join(' '));
+  buzz(p.k==='love'||p.k==='hug'?[90,100,90,500,90,100,90]:120)}
+
+let clockT=0,natureT=2,thunderT=8,rained=false;
+function coupleFrame(dt){
+  const me=folk[S.who];
+  if(resting){$('dark').hidden=!resting.night;if(resting.night&&!isNight()){getUp();toast('☀️ Good morning! The sun is up.');buzz([200,100,200]);[523,659,784].forEach((n,i)=>tone(n,i*.18,.5))}}
+  if(hand){if(!partnerHere||!other().visible)dropHands(false);
+    else if((hand==='asked'||hand==='offer')&&(handT-=dt)<0)dropHands(false)}
+  if(hand==='follow'){
+    if(Math.hypot(move.x,move.y)>.35||['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].some(k=>keys[k])){dropHands(true);toast('You let go of hands')}
+    else{const o=other(),inside=o.position.x>500;if(inside!==indoors)goInside(inside);
+      const a=o.rotation.y,tx=o.position.x-Math.cos(a)*1.25,tz=o.position.z+Math.sin(a)*1.25,ok=!blocked(tx,tz),x=ok?tx:o.position.x,z=ok?tz:o.position.z;
+      const dx=x-me.position.x,dz=z-me.position.z,d=Math.hypot(dx,dz),k=d>8?1:Math.min(1,dt*7);
+      me.position.x+=dx*k;me.position.z+=dz*k;me.position.y=groundY(me.position.x,me.position.z);me.rotation.y=a;
+      const u=me.userData;if(d>.15)u.walk+=dt*10;else u.walk=0;const w=Math.sin(u.walk)*.6;u.legs[0].rotation.x=w;u.legs[1].rotation.x=-w}}
+  if(hand==='lead'||hand==='follow'){const a=hand==='lead'?me:other(),b=hand==='lead'?other():me;
+    a.userData.arms[0].rotation.set(0,0,-.42);b.userData.arms[1].rotation.set(0,0,.42)}
+  folk.forEach((f,i)=>{const bed=inBed(f);if(bed){f.rotation.order='YXZ';f.rotation.set(-Math.PI/2,0,0);f.userData.arms.forEach(a=>a.rotation.set(0,0,0))}
+    const a=acting[i],b=bubbles[i].sp;b.visible=!!a&&f.visible;if(!a)return;a.t-=dt;b.position.set(f.position.x,f.position.y+(bed?1.6:3)+Math.sin(T*4)*.08,f.position.z-(bed?1.4:0));
+    if(!bed){const u=f.userData,s=Math.sin(T*9);
+      if(a.k==='hug')u.arms.forEach((m,j)=>m.rotation.set(-1.45,0,j?-.3:.3));
+      if(a.k==='wave')u.arms[1].rotation.set(0,0,2.5+s*.4);
+      if(a.k==='sad'){f.rotation.order='YXZ';f.rotation.x=.25}
+      if(a.k==='happy'||a.k==='love')f.position.y+=Math.abs(Math.sin(T*6))*.18;
+      if(a.k==='laugh'){f.rotation.order='YXZ';f.rotation.x=-.12+s*.08}
+      if(a.k==='upset')u.arms.forEach((m,j)=>m.rotation.set(0,0,j?1:-1))}
+    if(a.t<=0){acting[i]=null;f.userData.arms.forEach(m=>m.rotation.set(0,0,0))}});
+  $('hand').hidden=!(!riding[0]&&!riding[1]&&hand||!riding[0]&&!riding[1]&&partnerHere&&other().visible&&!resting&&apart()<3.5);
+  const label={asked:'⏳ Waiting…',offer:'🤝 Accept hand',lead:'✋ Let go',follow:'✋ Let go'}[hand]||'🤝 Hold hands';if($('hand').textContent!==label)$('hand').textContent=label;
+  const m=(dayNow()-.75)*Math.PI*2;moon.position.set(me.position.x+Math.cos(m)*650,Math.sin(m)*480,me.position.z-520);moon.visible=isNight()&&!indoors;
+  if((clockT+=dt)>.5){clockT=0;$('coins').textContent='🪙 '+S.coins+(G?' · '+SEASONS[season()].split(' ')[0]:'')+' · '+(isNight()?'🌙 ':'☀️ ')+hhmm(dayNow())}
+  const wet=wetNow>.2;if(wet&&!rained)toast('🌧️ It is raining. You are getting wet!');rained=wet;
+  if(wet&&(thunderT-=dt)<0){thunderT=12+Math.random()*14;tone(55,.3,1.8,.35,'sawtooth');tone(41,.5,2.2,.3,'triangle');hemi.intensity=2}
+  if(!wet&&!indoors&&(natureT-=dt)<0){if(isNight()){natureT=1.4;for(let i=0;i<4;i++)tone(4300,i*.07,.04,.025,'square')}
+    else{natureT=3+Math.random()*5;const f=2200+Math.random()*900;for(let i=0;i<3;i++)tone(f+i*260,i*.13,.11,.04)}}}
+
+/* ========== HORSES (one for each of you) ========== */
+const horses=[animal('horse',.5,6),animal('whitehorse',2.8,6)].map(h=>h.g);
+const riding=[false,false];let hoof=0,dropT=0;
+function mount(){dropHands(true);fishing=null;riding[S.who]=true;folk[S.who].position.x=horses[S.who].position.x;folk[S.who].position.z=horses[S.who].position.z;tell('ride',{on:true});buzz([60,60,60]);toast('Giddy up! 🐎')}
+function dismount(){if(!riding[S.who])return;riding[S.who]=false;const f=folk[S.who];f.position.y=groundY(f.position.x,f.position.z);f.userData.legs.forEach(l=>l.rotation.set(0,0,0));tell('ride',{on:false})}
+function gotRide(p){if(!p||p.s!==1-S.who)return;riding[p.s]=!!p.on;if(!p.on)folk[p.s].userData.legs.forEach(l=>l.rotation.set(0,0,0))}
+function rideFrame(dt){
+  if(indoors||resting)dismount();
+  if(!partnerHere)riding[1-S.who]=false;
+  folk.forEach((f,i)=>{if(!riding[i]||f.position.x>500)return;const h=horses[i],x=f.position.x,z=f.position.z,y=groundY(x,z);
+    const moved=Math.hypot(x-h.position.x,z-h.position.z)>.02,up=moved?Math.abs(Math.sin(T*11))*.14:0;
+    h.position.set(x,y+up,z);h.rotation.y=f.rotation.y;f.position.y=y+1.02+up;
+    f.userData.legs.forEach((l,j)=>l.rotation.set(-.5,0,j?.55:-.55));
+    if(i===S.who&&moved&&(hoof-=dt)<0){hoof=.27;tone(150,0,.07,.2,'triangle');tone(120,.09,.07,.16,'triangle');if(shake){buzz(18);camera.position.y+=.09}}});
+  /* more "4D": the screen trembles with thunder and rain splashes on it */
+  if(shake&&hemi.intensity>1.6){camera.position.x+=rnd(-.15,.15);camera.position.y+=rnd(-.15,.15)}
+  if(wetNow>.2&&!indoors&&(dropT-=dt)<0){dropT=.22;const d=document.createElement('i');d.className='drop';d.style.left=rnd(0,96)+'vw';d.style.top=rnd(0,85)+'vh';document.body.append(d);setTimeout(()=>d.remove(),1100)}}
+
+/* ========== GETTING WET: rain and river water ========== */
+const DRY_SECS=25,dropMat=new THREE.MeshBasicMaterial({color:0x8fd8ff}),dropGeo=new THREE.SphereGeometry(.055,6,5);
+function soak(f,on){f.traverse(m=>{if(!m.isMesh||m.material===inkMat||m.userData.drop)return;
+  if(!on){if(m.userData.dry){m.material=m.userData.dry;delete m.userData.dry}return}
+  const g=m.geometry;if(!g.boundingSphere)g.computeBoundingSphere();if(g.boundingSphere.radius<.15||!m.material.color)return; // eyes stay bright
+  m.userData.dry=m.material;m.material=mat(m.material.color.clone().multiply(new THREE.Color(0x9aa8d8)).getHex())})}
+function wetFrame(dt){folk.forEach((f,i)=>{const u=f.userData,out=f.position.x<500;
+  const touching=out&&f.visible&&(wetNow>.2||inWater(f.position.x,f.position.z));
+  const was=u.wet>0;u.wet=touching?DRY_SECS:Math.max(0,(u.wet||0)-dt*(out?1:4));const is=u.wet>0;
+  if(is!==was){soak(f,is);if(!is&&i===S.who)toast('You are dry again ☀️')}
+  if(is&&!u.drops)u.drops=Array.from({length:12},(_,j)=>{const d=new THREE.Mesh(dropGeo,dropMat);d.userData.drop=true;d.scale.y=1.8;f.add(d);return d});
+  if(u.drops)u.drops.forEach((d,j)=>{d.visible=is&&j<Math.ceil(12*u.wet/DRY_SECS);const k=(T*1.3+j*.37)%1,a=j*2.4;d.position.set(Math.cos(a)*.43,1.95-(j%3)*.35-k*.9,Math.sin(a)*.43)})})}
+
+/* ========== FIND MY HOUSE ========== */
+let guiding=false;
+/* the house you built is home once it is finished; before that, the cottage */
+const homeDoor=()=>houseStage()===5?[SITE[0],SITE[1]+3.6]:[-6,-3.4];
+const beacon=new THREE.Group();scene.add(beacon);beacon.visible=false;
+{const glow=new THREE.MeshBasicMaterial({color:0xffe25a,transparent:true,opacity:.35,depthWrite:false,fog:false,side:THREE.DoubleSide});
+ const beam=new THREE.Mesh(new THREE.CylinderGeometry(.9,.9,60,16,1,true),glow);beam.position.y=38;beacon.add(beam);
+ const tip=new THREE.Mesh(new THREE.ConeGeometry(.8,1.5,4),new THREE.MeshBasicMaterial({color:0xff4f7b,fog:false}));tip.rotation.x=Math.PI;tip.position.y=9;beacon.add(tip)}
+function stopGuide(){guiding=false;beacon.visible=false;$('guide').hidden=true;$('homebtn').textContent='🏠 Find home'}
+$('homebtn').onclick=()=>{if(guiding)return stopGuide();guiding=true;$('homebtn').textContent='✖ Stop';toast('Follow the arrow to the yellow light')};
+$('gohome').onclick=()=>{if(!farm)return;if(resting)getUp();dismount();dropHands(true);fishing=null;sitting=false;indoors=false;
+  const[x,z]=homeDoor(),f=folk[S.who];f.position.set(x,groundY(x,z),z);yaw=0;snap=true;sendMe(true);stopGuide();toast('🏠 You are home')};
+function guideFrame(){
+  if(!guiding)return;const[x,z]=homeDoor(),p=folk[S.who].position;
+  $('guide').hidden=false;beacon.visible=!indoors;beacon.position.set(x,terrain(x,z),z-(houseStage()===5?3.6:3.6));beacon.children[1].position.y=9+Math.sin(T*4)*.5;
+  if(indoors){$('arrow').style.transform='';$('far').textContent='You are inside';return}
+  const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+  if(d<3){stopGuide();return toast('🏠 You found your house!')}
+  const ang=Math.atan2(dx*Math.cos(yaw)-dz*Math.sin(yaw),-dx*Math.sin(yaw)-dz*Math.cos(yaw));
+  $('arrow').style.transform='rotate('+ang+'rad)';$('far').textContent='Home: '+Math.round(d)+' steps'}
+
+/* ========== 12. CONTROLS ========== */
+const move={x:0,y:0},keys={};let stickId=null,lookId=null,lastX=0,lastY=0,yaw=0,pitch=5,snap=true;
+function stickMove(e){const r=$('stick').getBoundingClientRect();let x=(e.clientX-r.left-60)/45,y=(e.clientY-r.top-60)/45;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}
+  move.x=x;move.y=y;$('knob').style.transform=`translate(${x*36}px,${y*36}px)`}
+$('stick').addEventListener('pointerdown',e=>{stickId=e.pointerId;stickMove(e)});
+renderer.domElement.addEventListener('pointerdown',e=>{lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY});
+addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e);if(e.pointerId===lookId){yaw-=(e.clientX-lastX)*.008;lastX=e.clientX;pitch=Math.min(16,Math.max(2,pitch+(e.clientY-lastY)*.04));lastY=e.clientY}});
+const lift=e=>{if(e.pointerId===stickId){stickId=null;move.x=move.y=0;$('knob').style.transform=''}if(e.pointerId===lookId)lookId=null};
+addEventListener('pointerup',lift);addEventListener('pointercancel',lift);
+addEventListener('keydown',e=>keys[e.key]=true);addEventListener('keyup',e=>keys[e.key]=false);
+
+/* ========== 13. GAME LOOP ========== */
+let dogFollows=false;
+function followMe(dt){const g=dog.g,p=folk[S.who].position;if(indoors)return;
+  if(!dogFollows){g.position.y=groundY(g.position.x,g.position.z);return}
+  const dx=p.x-g.position.x,dz=p.z-g.position.z,d=Math.hypot(dx,dz);
+  if(d>16)g.position.set(p.x-1.5,0,p.z-1.5); // catches up if left far behind
+  else if(d>2.4){const v=Math.min(d-2.4,9*dt),nx=g.position.x+dx/d*v,nz=g.position.z+dz/d*v;if(!blocked(nx,g.position.z))g.position.x=nx;if(!blocked(g.position.x,nz))g.position.z=nz;g.rotation.y=Math.atan2(dx,dz)}
+  g.position.y=groundY(g.position.x,g.position.z)+(d>2.6?Math.abs(Math.sin(T*9))*.08:0)}
+/* fishing you can see: rod, line, float and the fish */
+const rod=new THREE.Mesh(new THREE.CylinderGeometry(.025,.06,2,6),new THREE.MeshLambertMaterial({color:0x6f4526}));
+const float=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),new THREE.MeshLambertMaterial({color:0xe0342b}));
+const lineGeo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);
+const fishLine=new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:0xffffff}));fishLine.frustumCulled=false;
+const fish=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),new THREE.MeshLambertMaterial({color:0x9fc3d6}));fish.scale.set(1.8,1,.6);
+scene.add(rod,float,fishLine,fish);rod.visible=float.visible=fishLine.visible=fish.visible=false;
+let castT=0,caughtT=0;const tip=new THREE.Vector3(),grip=new THREE.Vector3(),water=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0);
+function animateFishing(dt){const f=folk[S.who],p=f.position,on=!!fishing;
+  rod.visible=float.visible=fishLine.visible=on;
+  if(on){castT=Math.min(1,castT+dt*1.6);f.rotation.y=Math.PI/2;
+    const pull=fishing.bite?.35+Math.sin(T*20)*.06:0;
+    f.userData.arms[0].rotation.x=f.userData.arms[1].rotation.x=-1.2-pull-(1-castT)*1.4;
+    grip.set(p.x+.55,p.y+1.15,p.z);tip.set(p.x+1.9-pull,p.y+2.3+pull,p.z);
+    rod.position.copy(grip).lerp(tip,.5);rod.quaternion.setFromUnitVectors(UP,tip.clone().sub(grip).normalize());
+    water.set(p.x+4,waterY+.07+(fishing.bite?-.12+Math.sin(T*18)*.12:Math.sin(T*3)*.04),p.z);
+    float.position.copy(tip).lerp(water,castT);float.position.y+=Math.sin(castT*Math.PI)*1.6;
+    lineGeo.setFromPoints([tip,float.position])}
+  else castT=0;
+  if(caughtT>0){caughtT=Math.max(0,caughtT-dt);const k=1-caughtT;fish.visible=caughtT>0;
+    fish.position.set(p.x+4*(1-k),-.3+(p.y+1.4)*k+Math.sin(k*Math.PI)*2,p.z);fish.rotation.z=T*12}}
+function walk(f,dx,dz,dt,speed){const u=f.userData,moving=Math.hypot(dx,dz)>.05;
+  if(moving){f.position.x+=dx*speed*dt;f.position.z+=dz*speed*dt;f.rotation.y=Math.atan2(dx,dz);u.walk+=dt*10}else u.walk=0;
+  const s=Math.sin(u.walk)*.6;u.legs[0].rotation.x=s;u.legs[1].rotation.x=-s;u.arms[0].rotation.x=-s;u.arms[1].rotation.x=s}
+const onBridge=(x,z)=>BRIDGES.some(b=>Math.abs(z-b)<1.4&&Math.abs(x-riverX(b))<6.2);
+const onDock=(x,z)=>x>RIVER_X-6&&x<RIVER_X-3.4&&Math.abs(z+3)<1;
+const groundY=(x,z)=>indoors?0:onBridge(x,z)?.45:onDock(x,z)?.2:deep(x,z)?waterY-.55:Math.max(-1,terrain(x,z));
+const inWater=(x,z)=>!indoors&&z>-138&&Math.abs(x-riverX(z))<riverHalf&&!onBridge(x,z)&&!onDock(x,z);
+const deep=(x,z)=>inWater(x,z)&&Math.abs(x-riverX(z))<riverHalf-1.3;
+const ripple=new THREE.Mesh(new THREE.RingGeometry(.45,.6,24),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.7,side:THREE.DoubleSide}));ripple.rotation.x=-Math.PI/2;ripple.visible=false;scene.add(ripple);
+function blocked(x,z){
+  if(indoors)return Math.abs(x-IN.x)>4.5||z<IN.z-3.5||z>IN.z+3.9||
+    [[-3.5,-2,1.45,1.85],[3.8,-3,1.05,.8],[1.4,0,1.15,.85],[-.6,-3.5,1,.55],[-2.1,-3.55,.85,.5],[-1.5,-2.1,.3,2],[2.7,-2.5,.3,1.6],[4.45,-1.2,.65,1]].some(([a,b,w,d])=>Math.abs(x-IN.x-a)<w&&Math.abs(z-IN.z-b)<d);
+  if(Math.hypot(x,z)>LIMIT||z<-136)return true;
+  if((wetNow>.2||riding[S.who])&&inWater(x,z))return true; // nobody goes into the river while it rains
+  if(hitsFence(x,z)||hitsThing(x,z)||shedBlocked(x,z))return true;
+  if(houseStage()&&Math.abs(x-SITE[0])<3.5&&Math.abs(z-SITE[1])<2.8)return true;
+  if([[-2,-3.5,.45,.35],[2,-7,1.3,.7],[6.3,11,.45,1.2]].some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d))return true;
+  if(Math.hypot(x-VILLAGE[0],z-VILLAGE[1]-4)<2.6||[-6,6].some(a=>Math.abs(x-VILLAGE[0]-a)<1.5&&Math.abs(z-VILLAGE[1]-2)<.8))return true;
+  if(Math.abs(x-CAVE[0]+2)<.9&&Math.abs(z-CAVE[1])<.65)return true;
+  for(const id in trees){const t=trees[id];if(t.stage>0&&Math.hypot(x-t.x,z-t.z)<(t.shape==='bush'?.8:t.shape==='vine'?.7:.75))return true}
+  return solids.some(([a,b,w,d])=>Math.abs(x-a)<w&&Math.abs(z-b)<d)}
+function step(f,dx,dz,dt,speed){const ox=f.position.x,oz=f.position.z;walk(f,dx,dz,dt,speed);
+  const stuck=blocked(ox,oz); // if something appeared on top of you, you may walk out
+  if(!stuck){if(blocked(f.position.x,oz))f.position.x=ox;if(blocked(f.position.x,f.position.z))f.position.z=oz}f.position.y=groundY(f.position.x,f.position.z)}
+const clock=new THREE.Clock(),camPos=new THREE.Vector3(),look=new THREE.Vector3();
+const DAY=new THREE.Color(0xbfe9ff),DUSK=new THREE.Color(0xf4a36c),NIGHT=new THREE.Color(0x16223f);
+let dayTime=.36,T=0,uiT=0;
+const GREY=new THREE.Color(0x8d9aa3),TOP=new THREE.Color(0x2f8cf0),NIGHTTOP=new THREE.Color(0x070d22);
+const rainPts=[];for(let i=0;i<1400;i++){const x=rnd(-22,22),y=rnd(-14,14),z=rnd(-22,22);rainPts.push(x,y,z,x,y-.7,z)}
+const rainGeo=new THREE.BufferGeometry();rainGeo.setAttribute('position',new THREE.Float32BufferAttribute(rainPts,3));
+const rain=new THREE.LineSegments(rainGeo,new THREE.LineBasicMaterial({color:0xcfe4f5,transparent:true,opacity:.6}));rain.frustumCulled=false;scene.add(rain);
+/* small map: you = red, home = yellow, village = white, cave = cyan, hidden places stay secret */
+const mapCtx=$('map').getContext('2d');
+function drawMap(){const c=mapCtx,k=55/LIMIT,P=(x,z)=>[60+x*k,60+z*k];c.clearRect(0,0,120,120);
+  c.fillStyle='#6f9f4c';c.beginPath();c.arc(60,60,58,0,7);c.fill();
+  c.strokeStyle='#4aa6d6';c.lineWidth=4;c.beginPath();for(let z=-138;z<=185;z+=8)c.lineTo(...P(riverX(z),z));c.stroke();
+  const dot=(x,z,col,r=3.5)=>{c.fillStyle=col;c.beginPath();c.arc(...P(x,z),r,0,7);c.fill()};
+  {const[hx,hz]=homeDoor();c.font='18px sans-serif';c.textAlign='center';c.textBaseline='middle';dot(hx,hz,'#ffd23f',9);c.fillText('🏠',...P(hx,hz))}if(houseStage()<5)dot(...SITE,'#c0392b',4);dot(...LAND,'#e0bd72',4);dot(...VILLAGE,'#fff',5);FARMS.forEach(f=>dot(f[0],f[1],'#b98552'));if(S.done.cave)dot(...CAVE,'#8ff2ee');
+  const o=folk[1-S.who];if(o.visible&&o.position.x<500)dot(o.position.x,o.position.z,'#2f6fe0',4.5);
+  const p=folk[S.who].position;if(!indoors)dot(p.x,p.z,'#e0342b',4.5)}
+const starGeo=new THREE.BufferGeometry(),pts=[];for(let i=0;i<350;i++){const a=rnd(0,6.28),h=rnd(.15,1),r=800;pts.push(Math.cos(a)*r*Math.sqrt(1-h*h),r*h,Math.sin(a)*r*Math.sqrt(1-h*h))}
+starGeo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
+const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:4,fog:false,transparent:true}));scene.add(stars);
+const flies=Array.from({length:25},()=>{const m=new THREE.Mesh(new THREE.SphereGeometry(.06,5,4),new THREE.MeshBasicMaterial({color:0xfff27a}));m.userData=[rnd(2,11),rnd(-8,14),rnd(0,6)];scene.add(m);return m});
+
+let frames=0,checked=false,slow=false;const t0=performance.now();
+function frame(){
+  const dt=Math.min(clock.getDelta(),.05);T+=dt;dayTime=(Date.now()/420000+.36)%1;
+  const me=folk[S.who],other=folk[1-S.who];
+  let ix=move.x+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),iy=move.y+(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);
+  if(!$('panel').hidden||!farm||resting)ix=iy=0;
+  const cy=indoors?0:yaw,dx=ix*Math.cos(cy)+iy*Math.sin(cy),dz=-ix*Math.sin(cy)+iy*Math.cos(cy);
+  if(sitting&&Math.hypot(ix,iy)>.1){sitting=false;me.position.y=0;me.position.x=5.2}
+  if(!sitting&&!resting){
+    step(me,dx,dz,dt,riding[S.who]?14:inWater(me.position.x,me.position.z)?4:8);
+    if(Math.hypot(dx,dz)>.05)fishing=null;
+  }
+  movePartner(dt);sendMe();
+  const mx=me.position.x,mz=me.position.z;
+  if(!indoors){if(G&&!working&&Math.hypot(mx-VILLAGE[0],mz-VILLAGE[1])<22&&!S.done.village)act('visit',{item:'village'});
+    if(G&&!working&&Math.hypot(mx-132,mz+94)<16&&!S.done.bridge)act('visit',{item:'bridge'})}
+  // animals wander
+  for(const b of beasts){if(b===dog){followMe(dt);continue}const g=b.g,gx=b.tx-g.position.x,gz=b.tz-g.position.z,d=Math.hypot(gx,gz);
+    if(d>.15){g.position.x+=gx/d*dt*.9;g.position.z+=gz/d*dt*.9;g.rotation.y=Math.atan2(gx,gz);g.position.y=Math.abs(Math.sin(T*9))*.05}
+    else if((b.wait-=dt)<0){b.wait=2+Math.random()*5;b.tx=b.home[0]+Math.random()*4-2;b.tz=b.home[1]+Math.random()*4-2}}
+  // water, clouds, grass, villagers
+  waterTex.offset.y=-T*.12;fallTex.offset.y=-T*1.1;wind.value=T;
+  if(!indoors)moveGrass(mx,mz);
+  for(const c of clouds.children){c.position.x+=dt*2;if(c.position.x>480)c.position.x=-480}
+  villagers.forEach((v,i)=>{const nx=v.home+Math.sin(T*.25+i*2)*3,dx2=nx-v.g.position.x;walk(v.g,Math.abs(mx-nx)<3&&Math.abs(mz-v.g.position.z)<3?0:Math.sign(dx2)*(Math.abs(dx2)>.3?1:0),0,dt,.8)});
+  caveRoof.visible=Math.hypot(mx-CAVE[0],mz-CAVE[1])>18;
+  wild.forEach(w=>{if(Date.now()>w.back)w.g.visible=true});
+  smoke.forEach((s,i)=>{const k=(T*.25+i/5)%1;s.position.set(-4.4+k*1.5,5.4+k*3,-8);s.scale.setScalar(.4+k)});
+  foam.forEach((f,i)=>f.position.y=.1+Math.abs(Math.sin(T*4+i))*.6);
+  animatePick(dt);
+  animateFishing(dt);
+  setRiver(season()===1);
+  wetNow=wet0();if(wetNow>.2&&inWater(me.position.x,me.position.z)){const side=me.position.x<riverX(me.position.z)?-1:1;me.position.x=riverX(me.position.z)+side*(riverHalf+.7);me.position.y=groundY(me.position.x,me.position.z);toast('It is raining! Out of the river.')}
+  worldFrame(dt);
+  ripple.visible=inWater(mx,mz);if(ripple.visible){ripple.position.set(mx,waterY+.05,mz);ripple.scale.setScalar(1+(T*1.5%1)*.8)}
+  // day and night: 0 = midnight, .5 = noon
+  const h=-Math.cos(dayTime*Math.PI*2),night=THREE.MathUtils.clamp((-h+.1)*2,0,1),dusk=Math.max(0,1-Math.abs(h)*3);
+  // weather: about one minute of rain in every five
+  const wet=wetNow;
+  scene.background.copy(DAY).lerp(NIGHT,night).lerp(DUSK,dusk*.6).lerp(GREY,wet*.7*(1-night));scene.fog.color.copy(scene.background);
+  skyU.bottom.value.copy(scene.background);skyU.top.value.copy(TOP).lerp(NIGHTTOP,night).lerp(GREY,wet*.6*(1-night));
+  const mist=Math.max(0,1-Math.abs(dayTime-.27)*14);scene.fog.near=80-55*mist-35*wet;scene.fog.far=620-360*mist-250*wet;
+  rain.visible=wet>.2&&!indoors;if(rain.visible){rain.position.set(mx,me.position.y+14-(T*26%14),mz);
+    const dry=S.plots.findIndex(p=>p.s=='planted'&&!p.water);if(G&&!working&&dry>=0)act('water',{i:dry})}
+  if(indoors){scene.background.setHex(0x3b2a20);scene.fog.color.setHex(0x3b2a20)}
+  sky.visible=clouds.visible=sunBall.visible=!indoors;
+  sun.intensity=(.7-.55*night)*(1-wet*.5);hemi.intensity=.62-.3*night;panes.emissive.setHex(night>.4?0xffb347:0);
+  ground.visible=!indoors;stars.material.opacity=night;stars.position.set(mx,0,mz);sky.position.set(mx,0,mz);
+  const ang=(dayTime-.25)*Math.PI*2;sunBall.position.set(mx+Math.cos(ang)*700,Math.sin(ang)*520,mz-560);stars.visible=night>.05&&!indoors;
+  flies.forEach(f=>{const[x,z,p]=f.userData;f.visible=night>.4;f.position.set(x+Math.sin(T*.7+p),1+Math.sin(T*1.3+p)*.5,z+Math.cos(T*.5+p))});
+  // camera: low enough to see the mountains; swipe up or down to tilt
+  const tall=camera.aspect<1,dist=indoors?(tall?13:9):now()<closeUp?6.5:(tall?11:10),py=me.position.y;
+  camPos.set(mx+Math.sin(cy)*dist,py+(indoors?(tall?11:7):Math.hypot(mx-CAVE[0],mz-CAVE[1])<16?16:now()<closeUp?3:pitch),mz+Math.cos(cy)*dist);
+  if(!indoors)camPos.y=Math.max(camPos.y,terrain(camPos.x,camPos.z)+1.5);
+  if(snap){camera.position.copy(camPos);snap=false}else camera.position.lerp(camPos,1-Math.pow(.002,dt));
+  camera.lookAt(look.set(mx,py+(indoors?1.2:2.6),mz));
+  sun.position.set(mx+28,py+45,mz+18);sun.target.position.copy(me.position);sun.target.updateMatrixWorld();
+  drawMap();
+  if(!slow&&T<20){frames++;if(T>8&&!checked){checked=true;const fps=frames/((performance.now()-t0)/1000);if(fps<24){slow=true;inkMat.visible=false;renderer.shadowMap.enabled=false;sun.castShadow=false;renderer.setPixelRatio(1);resize();scene.traverse(o=>{if(o.material)o.material.needsUpdate=true})}}}
+  if((uiT+=dt)>.15){uiT=0;if(G)syncTrees();drawPlots();showAction()}
+  coupleFrame(dt);
+  rideFrame(dt);
+  farmFrame(dt);
+  guideFrame();
+  wetFrame(dt);
+  renderer.render(scene,camera);requestAnimationFrame(frame)}
+/* ========== 14. ONLINE: accounts, farm, invitation, live movement ========== */
+// These two values are safe to publish. Database rules protect the data.
+const SUPABASE_URL='https://scbqusmtuyjhyxnyokgw.supabase.co';
+const SUPABASE_KEY='sb_publishable_eRpfTWmg78Oo3Zi_849Baw_K7Q6HWee';
+let sb=null,me_id=null,farm=null,partner=null,channel=null,joined=false,partnerHere=false,target=null,lastSent='',lastAt=0;
+folk[1-S.who].visible=false;
+
+const show=(part,message)=>{$('lobby').hidden=false;for(const id of['auth','setup','retry','reset'])$(id).hidden=id!==part;$('msg').textContent=message||''};
+function friendly(e){const m=(e&&e.message)||String(e);
+  if(/fetch|network/i.test(m))return 'No internet connection, or the server is asleep. Try again.';
+  if(/schema cache|does not exist|Could not find/i.test(m))return 'The database is not set up yet. Run the setup text in Supabase.';
+  return m}
+function appearance(){return{name:$('pname').value.trim(),shirt:'#8d8577',hair:$('phair').value,style:+$('pstyle').value}}
+function dress(slot,p){const old=folk[slot],g=makePerson(p);g.position.copy(old.position);g.rotation.y=old.rotation.y;g.visible=old.visible;folk[slot]=g;scene.remove(old)}
+
+async function loadFarm(){
+  const {data,error}=await sb.from('members').select('*, farms(code)');
+  if(error)throw error;
+  const mine=data.find(m=>m.user_id===me_id);
+  if(!mine){farm=null;show('setup','Choose your character. Then create a farm, or join your partner.');return false}
+  farm={id:mine.farm_id,code:mine.farms.code};partner=data.find(m=>m.user_id!==me_id)||null;
+  S.who=mine.slot-1;
+  for(const m of data){S.people[m.slot-1]={name:m.name,shirt:m.shirt,hair:m.hair,style:m.style};dress(m.slot-1,m)}
+  return true}
+
+async function enter(userId){
+  me_id=userId;show(null,'Opening your farm…');
+  try{
+    if(!await loadFarm())return;
+    saveKey=KEY+'-online-'+me_id;loadChat();loadBuild();
+    const mine=S.people.slice(),who=S.who;let old=null;
+    try{old=JSON.parse(localStorage.getItem(saveKey));if(old)S.note=old.note||''}catch(e){}
+    S.who=who;S.people=mine;
+    const first=await sb.rpc('v_state');if(first.error)throw first.error;apply(first.data);
+    if(old&&old.inv&&!first.data.imported)await act('import',{coins:old.coins,inv:old.inv});
+    folk[who].position.set(-4+who*1.6,0,2);folk[who].visible=true;folk[1-who].visible=false;
+    hud();drawPlots();snap=true;$('lobby').hidden=true;
+    await connect();
+    let seen=false;try{seen=!!localStorage.getItem('olv-help-seen');localStorage.setItem('olv-help-seen','1')}catch(e){}
+    if(!seen)open('help');else if(!partner)open('people');
+  }catch(e){show('retry',friendly(e))}
+}
+
+async function connect(){
+  if(channel)await sb.removeChannel(channel);
+  await sb.realtime.setAuth();
+  channel=sb.channel('farm:'+farm.id,{config:{private:true,broadcast:{self:false},presence:{key:me_id}}});
+  channel.on('broadcast',{event:'move'},({payload})=>gotMove(payload))
+    .on('broadcast',{event:'sync'},()=>refresh())
+    .on('broadcast',{event:'chat'},({payload})=>gotChat(payload))
+    .on('broadcast',{event:'rtc'},({payload})=>gotRtc(payload))
+    .on('broadcast',{event:'build'},({payload})=>{if(!payload)return;mergeBuild(payload.b);if(panelNow&&['house','shed'].includes(panelNow[0]))open(...panelNow)})
+    .on('broadcast',{event:'eat'},()=>{if(indoors)eatTogether0();else toast('Your partner is eating. Go inside and join at the table.')})
+    .on('broadcast',{event:'hand'},({payload})=>gotHand(payload))
+    .on('broadcast',{event:'shorn'},({payload})=>{if(!payload)return;const x=G&&G.animals.find(v=>v.id===payload.id);if(x)x.ready=0;setShorn(payload.id,true)})
+    .on('broadcast',{event:'ride'},({payload})=>gotRide(payload))
+    .on('broadcast',{event:'feel'},({payload})=>gotFeel(payload))
+    .on('broadcast',{event:'dance'},()=>{if(resting)return;if(Math.hypot(folk[S.who].position.x-GROUND[0],folk[S.who].position.z-GROUND[1])<12)dance();else toast('Your partner is dancing at the village festival!')})
+    .on('broadcast',{event:'pick'},({payload})=>{if(payload&&payload.s===1-S.who&&SPOTS[payload.id])startPick(payload.s,payload.id)})
+    .on('broadcast',{event:'look'},async()=>{try{await loadFarm()}catch(e){}})
+    .on('presence',{event:'sync'},async()=>{
+      const here=Object.keys(channel.presenceState()).some(k=>k!==me_id);
+      if(here&&!partner){try{await loadFarm()}catch(e){}}
+      if(here!==partnerHere){partnerHere=here;const n=partner?partner.name:'Partner';toast(n+(here?' is here!':' left the valley'));}
+      if(!here){target=null;folk[1-S.who].visible=false;endCall('Call ended',true)}
+      else{sendMe(true);shareBuild();tell('ride',{on:riding[S.who]})}
+      showStatus()})
+    .subscribe(async st=>{
+      joined=st==='SUBSCRIBED';
+      if(joined){await channel.track({at:Date.now()});sendMe(true)}
+      if(st==='CHANNEL_ERROR')toast('Live connection problem. Check the setup steps in Supabase.');
+      showStatus()});
+}
+function showStatus(){$('online').textContent=!joined?'🔴 Reconnecting…':partnerHere?'🟢 '+(partner?partner.name:'Partner'):'⚪ Partner offline'}
+
+// send only MY position, about 5 times a second, and only when it changes (plus a heartbeat)
+function sendMe(force){
+  if(!joined||!channel||!farm)return;
+  const now=performance.now();if(!force&&now-lastAt<200)return;
+  const f=folk[S.who],p={s:S.who,x:+f.position.x.toFixed(2),y:+f.position.y.toFixed(2),z:+f.position.z.toFixed(2),r:+f.rotation.y.toFixed(2)};
+  const text=JSON.stringify(p);
+  if(!force&&(!partnerHere||(text===lastSent&&now-lastAt<2000)))return;
+  lastSent=text;lastAt=now;channel.send({type:'broadcast',event:'move',payload:p})}
+function gotMove(p){
+  if(!p||p.s!==1-S.who||![p.x,p.y,p.z,p.r].every(Number.isFinite))return; // never lets a message move MY character
+  const f=folk[1-S.who];if(!target||!f.visible)f.position.set(p.x,p.y,p.z);target=p;f.visible=true}
+function movePartner(dt){ // glide smoothly towards the last position received
+  const f=folk[1-S.who];if(!target)return;
+  const dx=target.x-f.position.x,dz=target.z-f.position.z,d=Math.hypot(dx,dz);
+  if(d>12){f.position.set(target.x,target.y,target.z);walk(f,0,0,dt,0);return}
+  if(d>.12){const speed=Math.min(14,Math.max(3,d*5));walk(f,dx/d,dz/d,dt,Math.min(speed,d/dt))}
+  else{walk(f,0,0,dt,0);f.rotation.y=target.r}
+  f.position.y+=(target.y-f.position.y)*Math.min(1,dt*10)}
+
+async function saveMe(p){
+  const {error}=await sb.rpc('update_me',{p_name:p.name,p_shirt:p.shirt,p_hair:p.hair,p_style:p.style});
+  if(error)return toast(friendly(error));
+  S.people[S.who]=p;dress(S.who,p);$('panel').hidden=true;toast('Looking lovely!');
+  if(joined)channel.send({type:'broadcast',event:'look',payload:{}})}
+async function logout(){endCall();await sb.auth.signOut();location.reload()}
+
+function busy(button,work){return async()=>{if(button.disabled)return;button.disabled=true;$('msg').textContent='Please wait…';
+  try{await work()}catch(e){$('msg').textContent=friendly(e)}button.disabled=false}}
+const creds=()=>({email:$('email').value.trim(),password:$('pass').value});
+function wire(){
+  $('signin').onclick=busy($('signin'),async()=>{const{data,error}=await sb.auth.signInWithPassword(creds());if(error)throw error;await enter(data.user.id)});
+  $('signup').onclick=busy($('signup'),async()=>{const{data,error}=await sb.auth.signUp(creds());if(error)throw error;
+    if(!data.session)throw new Error('Turn off "Confirm email" in Supabase, then try a new email.');await enter(data.user.id)});
+  const start=async(fn,extra)=>{const a=appearance();if(!a.name)throw new Error('Type your name first.');
+    const{error}=await sb.rpc(fn,{...extra,p_name:a.name,p_shirt:a.shirt,p_hair:a.hair,p_style:a.style});if(error)throw error;await enter(me_id)};
+  $('create').onclick=busy($('create'),()=>start('create_farm',{}));
+  $('join').onclick=busy($('join'),()=>{const c=$('code').value.trim();if(!c)throw new Error('Type the invitation code.');return start('join_farm',{p_code:c})});
+  $('forgot').onclick=busy($('forgot'),async()=>{const email=$('email').value.trim();if(!email)throw new Error('Type your email first, then tap Forgot password.');
+    const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});if(error)throw error;
+    $('msg').textContent='If this email has an account, a reset link is on its way. Check spam too.'});
+  $('savepass').onclick=busy($('savepass'),async()=>{const password=$('newpass').value;if(password.length<6)throw new Error('Use 6 or more letters.');
+    const{data,error}=await sb.auth.updateUser({password});if(error)throw error;history.replaceState(null,'',location.pathname);await enter(data.user.id)});
+  $('out2').onclick=logout;$('retry').onclick=()=>location.reload();
+}
+(async()=>{
+  if(!window.supabase)return show('retry','The online library did not load. Check your internet.');
+  const link=location.hash; // read this before the login library clears it
+  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);wire();
+  const{data}=await sb.auth.getSession();
+  if(data.session&&link.includes('type=recovery'))show('reset','Choose a new password.');
+  else if(data.session)await enter(data.session.user.id);
+  else show('auth',link.includes('error')?'That reset link is old or already used. Ask for a new one.':'Each player needs their own account.');
+})();
+// when you return to the game, tell your partner where you are
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&farm){lastSent='';sendMe(true);refresh()}});
+
+hud();drawPlots();frame();
+setTimeout(()=>$('hint').hidden=true,9000);
+window.game={get G(){return G},trees,open,act,get S(){return S},get folk(){return folk},action,goInside,info:renderer.info};
+</script>
