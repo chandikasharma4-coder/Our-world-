@@ -43,6 +43,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .side{position:fixed;left:14px}
 #feel{bottom:calc(152px + env(safe-area-inset-bottom,0px))}
 #hand{bottom:calc(198px + env(safe-area-inset-bottom,0px))}
+#giveflowers{bottom:calc(244px + env(safe-area-inset-bottom,0px))}
+#giveflowers[hidden]{display:none}
 #feels{position:fixed;left:10px;right:10px;bottom:calc(250px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;background:var(--paper);border:3px solid var(--wood);border-radius:18px;padding:10px}
 #stick{position:fixed;left:18px;bottom:calc(22px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:#fff6;border:2px solid #fff}
 #knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:var(--paper);border:2px solid var(--wood)}
@@ -62,6 +64,7 @@ input,textarea,select{font:15px system-ui;padding:8px;border:2px solid var(--woo
   <button data-open="missions">📜 Missions</button>
   <button data-open="people">👫 Us</button>
   <button data-open="help">❓ Help</button>
+  <button data-open="love" id="lovebtn">🎁 Love</button>
   <button id="chatbtn">💬 Chat</button>
   <button id="callbtn">📞 Call</button>
   <span id="online">⚪ Partner offline</span>
@@ -74,6 +77,7 @@ input,textarea,select{font:15px system-ui;padding:8px;border:2px solid var(--woo
 <div id="dark" hidden>💤</div>
 <button id="feel" class="side">😊 Feel</button>
 <button id="hand" class="side" hidden>🤝 Hold hands</button>
+<button id="giveflowers" class="side" hidden>💐 Give flowers</button>
 <div id="feels" hidden></div>
 <div id="chat" hidden>
   <div id="chathead"><b>Our private chat</b><button id="chatclose">Close</button></div>
@@ -125,7 +129,7 @@ input,textarea,select{font:15px system-ui;padding:8px;border:2px solid var(--woo
 if(!window.THREE){document.getElementById('hint').textContent='The 3D engine did not load. Check your internet and reload the page.';throw new Error('no three')}
 
 /* ========== UPDATE: change this number every time you upload a new version ========== */
-const VERSION=7;
+const VERSION=9;
 async function checkUpdate(){try{
   const res=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});if(!res.ok)return;
   const m=(await res.text()).match(/const VERSION=(\d+);/);
@@ -303,9 +307,13 @@ function sprinkle(n,spread,min=18){const a=[];while(a.length<n){const x=rnd(-spr
 instanced(new THREE.IcosahedronGeometry(.7,1),0x4b8136,bushes,.35,false);
 instanced(new THREE.DodecahedronGeometry(.8),0x8b897f,stonesAt,.2,false);
 bushes.forEach(t=>block(t[0],t[3],.6*t[2]));stonesAt.forEach(t=>{block(t[0],t[3],.75*t[2]);rocks.push({x:t[0],z:t[3],r:.75*t[2]})})}
+const blooms=[];
 for(const c of[0xffffff,0xffd23f,0xf27ba6,0x9d7be0,0xe8553d]){const a=[];for(let i=0;i<14;i++){const[x,,,z]=sprinkle(1,120,14)[0];
   for(let j=0;j<28;j++){const px=x+rnd(-4,4),pz=z+rnd(-4,4);if(Math.abs(px-riverX(pz))>6)a.push([px,terrain(px,pz),rnd(.7,1.3),pz])}}
-  instanced(new THREE.SphereGeometry(.12,6,4),c,a,.3,false)}
+  const im=instanced(new THREE.SphereGeometry(.12,6,4),c,a,.3,false);a.forEach((t,i)=>blooms.push({x:t[0],z:t[3],c,im,i,back:0}))}
+/* a flower patch close to the cottage */
+for(const[k,c]of[0xffffff,0xffd23f,0xf27ba6,0x9d7be0,0xe8553d].entries())for(let i=0;i<4;i++){const x=8+Math.cos(i*1.7+k*1.26)*(.5+i*.45),z=1+Math.sin(i*1.7+k*1.26)*(.5+i*.45),y=terrain(x,z);
+  const g=new THREE.Group();g.position.set(x,y,z);scene.add(g);cyl(.03,.03,.45,0x4a9b3a,0,.22,0,g);ball(.15,c,0,.5,0,g);blooms.push({x,z,c,g,back:0})}
 // swaying grass that always surrounds you
 const wind={value:0};
 const bladeGeo=new THREE.ConeGeometry(.06,.42,3);bladeGeo.translate(0,.2,0);
@@ -531,6 +539,7 @@ function action(){
   if(near(-2,-3.5,1.3))return['Mailbox',()=>open('mail')];
   if(near(6.6,11,1.8))return['Sit together',()=>{const f=folk[S.who];f.position.set(6.45,.1,10.5+S.who);f.rotation.y=Math.PI/2;sitting=true;toast('A quiet moment by the river')}];
   if(near(horses[S.who].position.x,horses[S.who].position.z,2.2))return['🐎 Ride horse',mount];
+  const bloom=flowerNear();if(bloom)return['🌸 Pluck flower',()=>pluck(bloom)];
   const src=source();if(src)return[src[0],()=>gather(src)];
   if(near(dog.g.position.x,dog.g.position.z,1.9))return['Pet dog',()=>toast('Your dog wags happily ❤️'),[dogFollows?'Stay here':'Follow me',()=>{dogFollows=!dogFollows;toast(dogFollows?'Your dog is coming with you':'Your dog will wait here')}]];
   return null}
@@ -552,7 +561,7 @@ function apply(d){
   G=d;skew=d.now-Date.now();S.coins=d.coins;S.stats=d.stats;S.done=d.done;
   S.inv={};for(const r of d.inv)if(r.place==='bag')S.inv[r.item]=(S.inv[r.item]||0)+r.n;
   S.plots=d.plots;syncTrees();syncAnimals();decorate();hud();drawPlots();
-  if(panelNow&&!$('panel').hidden&&panelNow[0]!=='confirm')open(...panelNow)}
+  if(panelNow&&!$('panel').hidden&&panelNow[0]!=='confirm'&&panelNow[0]!=='love')open(...panelNow)}
 async function refresh(){if(!sb||!farm||working)return;const{data,error}=await sb.rpc('v_state');if(!error&&!working)apply(data)}
 async function act(action,args={}){
   if(working)return false;working=true;const rid=crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^Math.random()*16>>c/4).toString(16));
@@ -695,13 +704,14 @@ function bagHTML(){const fruit=Object.keys(G.fruits).reduce((n,k)=>n+have(k),0);
     stepper(a+r.item+r.q,r.n)+btn(label,`data-move="${a}" data-item="${r.item}" data-quality="${r.q}"`)+(a==='store'&&['gho','kira','tego','hat'].includes(r.item)?btn('Wear',`data-wear="${r.item}"`):''))).join('');
   return `<h2>My bag</h2><p>🧺 Fruit basket: ${fruit}/${CAP()}</p>`+(list('bag','store','Store at home')||'<p>Empty for now.</p>')+'<h2>House storage</h2>'+(list('house','unstore','Take out')||'<p>Nothing stored yet. Store fruit for winter here.</p>')}
 function open(kind,arg,mode){const P=$('panel'),y=panelNow&&String(panelNow)===String([kind,arg,mode].filter(x=>x!==undefined))?P.scrollTop:0;
-  if(!G&&!['people','mail','help','house','shed'].includes(kind))return toast('Opening your farm…');
+  if(!G&&!['people','mail','help','house','shed','love'].includes(kind))return toast('Opening your farm…');
   P.hidden=false;panelNow=[kind,arg,mode].filter(x=>x!==undefined);let h='';
   if(kind==='bag')h=bagHTML()+'<p>🪵 Wood '+stock('wood')+' · 🪨 Stone '+stock('stone')+' · 🟤 Earth '+stock('earth')+'</p>';
   if(kind==='house')h=houseHTML();
   if(kind==='shed')h=shedHTML();
   if(kind==='help')h='<h2>How to play</h2>'+[
     ['🕹️ Walk','Drag the round circle at the bottom left. Swipe the screen to look around.'],
+    ['🎁 Love and flowers','Pluck flowers, then stand near your partner and tap Give flowers. You can also send surprises. Missions shows three new things to do together each day.'],
     ['🏠 Find home','Tap Find home under the map. Follow the arrow to the yellow light, or tap Take me home.'],
     ['🟡 Big button','Walk close to something. The yellow button at the bottom right shows what you can do.'],
     ['🥕 Grow food','At your garden: Dig soil, Plant seed, Water, wait, then Harvest.'],
@@ -725,7 +735,8 @@ function open(kind,arg,mode){const P=$('panel'),y=panelNow&&String(panelNow)===S
     ['🔄 Update','When a yellow Update button appears, tap it to get the newest game. Your coins and farm stay saved.'],
     ['👫 Play together','One person taps Create our farm. The other must NOT create a farm. They type the code (tap Us to see it) and tap Join with code.']
   ].map(([t,d])=>'<div style="padding:7px 0;border-bottom:1px solid #0001"><b>'+t+'</b><br>'+d+'</div>').join('');
-  if(kind==='missions')h='<h2>Missions</h2>'+MISSIONS.map(([id,t,g,pay])=>row((S.done[id]?'✅ ':'▫️ ')+t+' (+'+pay+')',`<b>${S.done[id]?'Done':Math.min(S.stats[id]||0,g)+'/'+g}</b>`)).join('');
+  if(kind==='love')h=loveHTML();
+  if(kind==='missions')h=coupleHTML()+'<h2>Farm missions</h2>'+MISSIONS.map(([id,t,g,pay])=>row((S.done[id]?'✅ ':'▫️ ')+t+' (+'+pay+')',`<b>${S.done[id]?'Done':Math.min(S.stats[id]||0,g)+'/'+g}</b>`)).join('');
   if(kind==='seeds')h='<h2>Choose a seed</h2>'+Object.entries(CROPS).map(([k,c])=>row(`${c.n} (${have(k+'Seed')} left, ${c.secs}s)`,btn('Plant',`data-plant="${k}" data-i="${arg}"`,!have(k+'Seed')))).join('')+'<p>Out of seeds? Visit the seed shop in the village.</p>';
   if(kind==='market')h=marketHTML(arg,mode);
   if(kind==='history')h='<h2>My transactions</h2>'+(G.log.map(l=>row(l.note+'<br><small>'+new Date(l.at).toLocaleString()+'</small>',`<b>${l.coins>0?'+':''}${l.coins}</b>`)).join('')||'<p>Nothing yet.</p>')+'<p>'+btn('All shops','data-open="market"')+'</p>';
@@ -1060,6 +1071,92 @@ function wetFrame(dt){folk.forEach((f,i)=>{const u=f.userData,out=f.position.x<5
   if(is&&!u.drops)u.drops=Array.from({length:12},(_,j)=>{const d=new THREE.Mesh(dropGeo,dropMat);d.userData.drop=true;d.scale.y=1.8;f.add(d);return d});
   if(u.drops)u.drops.forEach((d,j)=>{d.visible=is&&j<Math.ceil(12*u.wet/DRY_SECS);const k=(T*1.3+j*.37)%1,a=j*2.4;d.position.set(Math.cos(a)*.43,1.95-(j%3)*.35-k*.9,Math.sin(a)*.43)})})}
 
+/* ========== FLOWERS, COUPLE MISSIONS AND SURPRISES ========== */
+const loveKey=()=>saveKey+'-love';
+let L=null;
+const today=()=>new Date(now()).toISOString().slice(0,10);
+function love(){
+  if(!L||L.key!==loveKey()){let o=null;try{o=JSON.parse(localStorage.getItem(loveKey()))}catch(e){}
+    L=Object.assign({flowers:[],outbox:[],inbox:[],seen:[],day:'',done:{},picked:0,hearts:0},o,{key:loveKey()})}
+  if(L.day!==today()){L.day=today();L.done={};L.picked=0}
+  return L}
+function keepLove(){try{localStorage.setItem(loveKey(),JSON.stringify(L))}catch(e){}const n=love().inbox.filter(m=>!m.open).length;$('lovebtn').textContent=n?'🎁 Love ('+n+')':'🎁 Love'}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const hex=c=>'#'+(+c&0xffffff).toString(16).padStart(6,'0');
+/* plucking */
+const none=new THREE.Matrix4().makeScale(0,0,0);
+function flowerNear(){if(indoors)return null;const p=folk[S.who].position,t=Date.now();return blooms.find(b=>b.back<=t&&Math.hypot(p.x-b.x,p.z-b.z)<1.3)}
+function showBloom(b,on){if(b.g)b.g.visible=on;else{if(!b.m){b.m=new THREE.Matrix4();b.im.getMatrixAt(b.i,b.m)}b.im.setMatrixAt(b.i,on?b.m:none);b.im.instanceMatrix.needsUpdate=true}}
+function pluck(b){const l=love();if(l.flowers.length>=60)return toast('Your hands are full of flowers (60).');
+  showBloom(b,false);b.back=Date.now()+180000;setTimeout(()=>showBloom(b,true),180000);
+  l.flowers.push(b.c);l.picked++;keepLove();buzz(30);toast('🌸 You have '+l.flowers.length+' flowers')}
+/* a bouquet you can see in the hands of the one who receives it */
+const held=[null,null];
+function holdFlowers(who,cols){const f=folk[who];if(held[who])held[who].g.parent&&held[who].g.parent.remove(held[who].g);
+  const g=new THREE.Group();g.position.set(0,1,.5);f.add(g);
+  cols.slice(-9).forEach((c,i)=>{const a=i*2.4,r=.07*Math.sqrt(i);cyl(.015,.015,.34,0x4a9b3a,Math.cos(a)*r*.5,.14,Math.sin(a)*r*.5,g);ball(.095,c,Math.cos(a)*r,.34+(i%3)*.04,Math.sin(a)*r,g)});
+  cone(.14,.24,0xfff4e0,0,-.04,0,g).rotation.x=Math.PI;held[who]={g,t:10}}
+function giveFlowers(){const l=love();if(!l.flowers.length)return toast('Pluck some flowers first.');
+  if(!partnerHere||!other().visible||apart()>=3.5)return toast('Stand close to your partner.');
+  const f=l.flowers,me=folk[S.who],o=other();l.flowers=[];me.rotation.y=Math.atan2(o.position.x-me.position.x,o.position.z-me.position.z);
+  holdFlowers(1-S.who,f);showFeel(S.who,'love');sendSurprise({kind:'flowers',hand:true,text:'These are for you.',flowers:f});$('giveflowers').hidden=true}
+$('giveflowers').onclick=giveFlowers;
+function bouquetFrame(dt){held.forEach((h,i)=>{if(!h)return;if((h.t-=dt)<0){h.g.parent&&h.g.parent.remove(h.g);held[i]=null;folk[i].userData.arms.forEach(a=>a.rotation.x=0);return}
+    folk[i].userData.arms.forEach(a=>a.rotation.x=-1.05)});
+  $('giveflowers').hidden=!(saveKey&&partnerHere&&other().visible&&!resting&&!riding[0]&&!riding[1]&&apart()<3.5&&love().flowers.length)}
+/* three couple missions a day, the same for both of you */
+const COUPLE=[['pluck','🌸 Pluck 5 flowers'],['gift','🎁 Send your partner a surprise'],['hands','🤝 Hold hands'],['hug','🤗 Send a hug'],['wave','👋 Wave to your partner'],
+  ['bench','🪑 Sit together on the river bench'],['horse','🐎 Ride your horses at the same time'],['eat','🍲 Eat together at home'],['dance','💃 Dance at the village festival'],
+  ['falls','🏞️ Visit the hidden waterfall together'],['fish','🎣 Catch a fish'],['home','🏠 Meet inside the house']];
+function dailyMissions(){let n=[...love().day].reduce((a,c)=>(a*31+c.charCodeAt(0))%2147483647,7);const pool=COUPLE.slice(),out=[];
+  for(let i=0;i<3;i++){n=(n*16807)%2147483647;out.push(pool.splice(n%pool.length,1)[0])}return out}
+function finish(id){const l=love();if(l.done[id]||!dailyMissions().some(m=>m[0]===id))return;l.done[id]=1;l.hearts++;keepLove();toast('❤️ Mission complete!')}
+let missionT=0;
+function loveFrame(dt){if(!saveKey||(missionT+=dt)<.5)return;missionT=0;
+  const me=folk[S.who],o=other(),both=partnerHere&&o.visible,close=both&&apart()<5,l=love(),a=acting[S.who];
+  if(l.picked>=5)finish('pluck');
+  if(hand==='lead'||hand==='follow')finish('hands');
+  if(a&&(a.k==='hug'||a.k==='wave')&&both)finish(a.k);
+  if(sitting&&close)finish('bench');
+  if(riding[0]&&riding[1])finish('horse');
+  if(eating>0&&both&&seated(o))finish('eat');
+  if(dancing>0)finish('dance');
+  if(close&&Math.hypot(me.position.x-132,me.position.z+94)<20)finish('falls');
+  if(caughtT>0)finish('fish');
+  if(both&&indoors&&o.position.x>500)finish('home');
+  flushSurprises()}
+/* surprises: saved on this phone and delivered when your partner is in the game */
+let flushAt=0;
+function flushSurprises(force){if(!partnerHere||!joined)return;if(!force&&Date.now()-flushAt<8000)return;flushAt=Date.now();for(const m of love().outbox)tell('gift',{m})}
+function sendSurprise(m){m.id=Date.now()+'-'+S.who+'-'+Math.floor(Math.random()*1e6);love().outbox.push(m);keepLove();flushSurprises(true);
+  if(m.kind!=='done'){finish('gift');toast(partnerHere?'🎁 Surprise sent!':'🎁 Saved. It will arrive when your partner is in the game.')}}
+function gotGift(p){if(!p||p.s!==1-S.who||!p.m||typeof p.m.id!=='string')return;const l=love(),m=p.m;tell('gotgift',{id:m.id});
+  if(l.seen.includes(m.id))return;l.seen=l.seen.concat(m.id).slice(-200);
+  if(!['mission','note','flowers','done'].includes(m.kind))return;
+  l.inbox.unshift({id:m.id,kind:m.kind,text:String(m.text||'').slice(0,200),flowers:(Array.isArray(m.flowers)?m.flowers:[]).slice(0,60).map(Number)});
+  l.inbox=l.inbox.slice(0,30);
+  if(m.kind==='flowers'&&m.hand&&other().visible&&apart()<6){const g=l.inbox[0];g.open=true;keepLove();holdFlowers(S.who,g.flowers);showFeel(S.who,'love');buzz([80,100,80]);return toast('💐 '+partnerName()+' gave you flowers!')}
+  keepLove();buzz([80,100,80]);toast('🎁 '+partnerName()+' has a surprise for you. Tap Love.')}
+function gotGot(p){if(!p||p.s!==1-S.who)return;const l=love();l.outbox=l.outbox.filter(m=>m.id!==p.id);keepLove()}
+const IDEAS=['Pick 5 flowers for me','Meet me at the waterfall','Cook a meal and wait for me at the table','Come and sit with me by the river','Take me for a horse ride','Catch a fish for our dinner','Find me! I am hiding somewhere','Wear new clothes and meet me in the village'];
+const dots=f=>f.map(c=>'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #0006;background:'+hex(c)+'"></span>').join(' ');
+const words={mission:'📜 Secret mission',note:'💌 Love note',flowers:'💐 Flowers for you',done:'✅ Mission done'};
+function loveHTML(){const l=love();
+  return '<h2>Surprises and flowers</h2><p>🌸 Your flowers: <b>'+l.flowers.length+'</b> · ❤️ Hearts: <b>'+l.hearts+'</b><br>Walk to a flower and tap Pluck flower. There is a patch beside your garden.</p>'+
+  '<h2>From your partner</h2>'+(l.inbox.map(m=>'<div style="padding:8px 0;border-bottom:1px solid #0001">'+(m.open?'<b>'+words[m.kind]+'</b><br>'+esc(m.text)+(m.flowers.length?'<br>'+dots(m.flowers):'')+
+    (m.kind==='mission'?'<br>'+(m.did?'✅ Done':'<button data-love="did" data-id="'+esc(m.id)+'">I did it ✅</button>'):''):'<button data-love="openit" data-id="'+esc(m.id)+'">🎁 Open your surprise</button>')+'</div>').join('')||'<p>No surprises yet.</p>')+
+  '<h2>Surprise your partner</h2><select id="idea" aria-label="Mission idea">'+IDEAS.map(t=>'<option>'+t+'</option>').join('')+'</select><p><button data-love="mission">📜 Send this mission</button></p>'+
+  '<input id="lovetext" maxlength="120" placeholder="Or write your own words" aria-label="Your words"><p><button data-love="own">📜 My own mission</button> <button data-love="note">💌 Love note</button> <button data-love="flowers">💐 Give my flowers</button></p>'+
+  (l.outbox.length?'<p>⏳ '+l.outbox.length+' waiting to be delivered.</p>':'')}
+function coupleHTML(){const l=love();return '<h2>Today together</h2>'+dailyMissions().map(([id,t])=>row(t,'<b>'+(l.done[id]?'✅':'▫️')+'</b>')).join('')+'<p>New missions every day. ❤️ Hearts: '+l.hearts+'</p><p><button data-open="love">🎁 Surprises from your partner</button></p>'}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-love]');if(!b)return;const k=b.dataset.love,l=love(),text=($('lovetext')||{}).value?.trim()||'';
+  const again=()=>open('love');
+  if(k==='openit'){const m=l.inbox.find(x=>x.id===b.dataset.id);if(m){m.open=true;keepLove();again()}}
+  if(k==='did'){const m=l.inbox.find(x=>x.id===b.dataset.id);if(m&&!m.did){m.did=true;l.hearts++;sendSurprise({kind:'done',text:m.text});again()}}
+  if(k==='mission'){sendSurprise({kind:'mission',text:$('idea').value});again()}
+  if(k==='own'||k==='note'){if(!text)return toast('Write your words first.');sendSurprise({kind:k==='own'?'mission':'note',text});again()}
+  if(k==='flowers'){if(!l.flowers.length)return toast('Pluck some flowers first.');const f=l.flowers;l.flowers=[];sendSurprise({kind:'flowers',text:text||'These are for you.',flowers:f});again()}});
+
 /* ========== FIND MY HOUSE ========== */
 let guiding=false;
 /* the house you built is home once it is finished; before that, the cottage */
@@ -1231,6 +1328,8 @@ function frame(){
   farmFrame(dt);
   guideFrame();
   wetFrame(dt);
+  loveFrame(dt);
+  bouquetFrame(dt);
   renderer.render(scene,camera);requestAnimationFrame(frame)}
 /* ========== 14. ONLINE: accounts, farm, invitation, live movement ========== */
 // These two values are safe to publish. Database rules protect the data.
@@ -1261,7 +1360,7 @@ async function enter(userId){
   me_id=userId;show(null,'Opening your farm…');
   try{
     if(!await loadFarm())return;
-    saveKey=KEY+'-online-'+me_id;loadChat();loadBuild();
+    saveKey=KEY+'-online-'+me_id;loadChat();loadBuild();keepLove();
     const mine=S.people.slice(),who=S.who;let old=null;
     try{old=JSON.parse(localStorage.getItem(saveKey));if(old)S.note=old.note||''}catch(e){}
     S.who=who;S.people=mine;
@@ -1281,6 +1380,8 @@ async function connect(){
   channel=sb.channel('farm:'+farm.id,{config:{private:true,broadcast:{self:false},presence:{key:me_id}}});
   channel.on('broadcast',{event:'move'},({payload})=>gotMove(payload))
     .on('broadcast',{event:'sync'},()=>refresh())
+    .on('broadcast',{event:'gift'},({payload})=>gotGift(payload))
+    .on('broadcast',{event:'gotgift'},({payload})=>gotGot(payload))
     .on('broadcast',{event:'chat'},({payload})=>gotChat(payload))
     .on('broadcast',{event:'rtc'},({payload})=>gotRtc(payload))
     .on('broadcast',{event:'build'},({payload})=>{if(!payload)return;mergeBuild(payload.b);if(panelNow&&['house','shed'].includes(panelNow[0]))open(...panelNow)})
