@@ -36,6 +36,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 .m.mine{margin-left:auto;background:#ffe3a6}
 #call{position:fixed;left:14px;right:14px;top:22%;z-index:25;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:var(--paper);border:3px solid var(--wood);border-radius:18px;padding:14px;text-align:center}
 #calltext{width:100%;font-weight:700}
+#call.video{top:6%;left:8px;right:8px;padding:8px}
+#videos{position:relative;width:100%;height:56vh;background:#1b1222;border-radius:12px;overflow:hidden}
+#videos[hidden],#camoff[hidden]{display:none}
+#theirs{width:100%;height:100%;object-fit:cover}
+#mine{position:absolute;right:8px;bottom:8px;width:30%;height:32%;object-fit:cover;border:2px solid #fff;border-radius:10px;transform:scaleX(-1)}
 .drop{position:fixed;width:14px;height:18px;border-radius:50% 50% 55% 55%;background:#dff1ff66;border:1px solid #ffffffaa;pointer-events:none;animation:drip 1.1s ease-in forwards}
 @keyframes drip{to{transform:translateY(46px);opacity:0}}
 #dark{position:fixed;inset:0;background:#0a1030b0;color:#fff;font-size:44px;display:flex;align-items:center;justify-content:center;pointer-events:none}
@@ -45,6 +50,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #hand{bottom:calc(198px + env(safe-area-inset-bottom,0px))}
 #giveflowers{bottom:calc(244px + env(safe-area-inset-bottom,0px))}
 #giveflowers[hidden]{display:none}
+#nybtn{position:fixed;right:10px;top:calc(264px + env(safe-area-inset-top,0px));width:96px;background:#ffe08a}
+#nymenu{position:fixed;left:14px;right:14px;bottom:calc(170px + env(safe-area-inset-bottom,0px));background:var(--paper);border:2px solid var(--wood);border-radius:16px;padding:10px;z-index:6;text-align:center}
+#nymenu button{width:100%;margin:4px 0}
+#count{position:fixed;left:8px;top:calc(264px + env(safe-area-inset-top,0px));background:#2a1840e6;color:#ffe9a8;border-radius:14px;padding:8px 12px;font-weight:700;z-index:3;pointer-events:none}
+#hny{position:fixed;left:12px;right:12px;top:42%;text-align:center;font:800 30px Georgia,serif;color:#ffe27a;text-shadow:0 0 12px #ff4f7b,0 3px 6px #000;z-index:5;pointer-events:none}
+#nybtn[hidden],#nymenu[hidden],#count[hidden],#hny[hidden]{display:none}
 #feels{position:fixed;left:10px;right:10px;bottom:calc(250px + env(safe-area-inset-bottom,0px));z-index:6;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;background:var(--paper);border:3px solid var(--wood);border-radius:18px;padding:10px}
 #stick{position:fixed;left:18px;bottom:calc(22px + env(safe-area-inset-bottom,0px));width:120px;height:120px;border-radius:50%;background:#fff6;border:2px solid #fff}
 #knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:var(--paper);border:2px solid var(--wood)}
@@ -67,6 +78,7 @@ input,textarea,select{font:15px system-ui;padding:8px;border:2px solid var(--woo
   <button data-open="love" id="lovebtn">🎁 Love</button>
   <button id="chatbtn">💬 Chat</button>
   <button id="callbtn">📞 Call</button>
+  <button id="videobtn">📹 Video</button>
   <span id="online">⚪ Partner offline</span>
 </div>
 <canvas id="map" width="120" height="120" aria-label="Valley map"></canvas>
@@ -79,6 +91,11 @@ input,textarea,select{font:15px system-ui;padding:8px;border:2px solid var(--woo
 <button id="hand" class="side" hidden>🤝 Hold hands</button>
 <button id="giveflowers" class="side" hidden>💐 Give flowers</button>
 <div id="feels" hidden></div>
+<button id="nybtn" hidden>🎆 New Year</button>
+<div id="count" hidden></div>
+<div id="hny" hidden></div>
+<div id="nymenu" hidden><b>New Year for two ❤️</b>
+<button data-ny="fw">🎆 Fireworks</button><button data-ny="cr">🧨 Firecrackers</button><button data-ny="dinner">🕯️ Candlelight dinner</button><button data-ny="wish">💌 Send a New Year wish</button><button data-ny="close">Close</button></div>
 <div id="chat" hidden>
   <div id="chathead"><b>Our private chat</b><button id="chatclose">Close</button></div>
   <div id="msgs" aria-live="polite"></div>
@@ -86,7 +103,8 @@ input,textarea,select{font:15px system-ui;padding:8px;border:2px solid var(--woo
 </div>
 <div id="call" hidden>
   <span id="calltext"></span>
-  <button id="answer">✅ Answer</button><button id="mute">🎙️ Mute</button><button id="hang">❌ End</button>
+  <div id="videos" hidden><video id="theirs" autoplay playsinline muted></video><video id="mine" autoplay playsinline muted></video></div>
+  <button id="answer">✅ Answer</button><button id="mute">🎙️ Mute</button><button id="camoff" hidden>📷 Camera off</button><button id="hang">❌ End</button>
   <audio id="voice" autoplay playsinline></audio>
 </div>
 <button id="update" hidden>🔄 New version. Tap to update</button>
@@ -129,7 +147,7 @@ input,textarea,select{font:15px system-ui;padding:8px;border:2px solid var(--woo
 if(!window.THREE){document.getElementById('hint').textContent='The 3D engine did not load. Check your internet and reload the page.';throw new Error('no three')}
 
 /* ========== UPDATE: change this number every time you upload a new version ========== */
-const VERSION=9;
+const VERSION=11;
 async function checkUpdate(){try{
   const res=await fetch(location.pathname+'?check='+Date.now(),{cache:'no-store'});if(!res.ok)return;
   const m=(await res.text()).match(/const VERSION=(\d+);/);
@@ -711,6 +729,7 @@ function open(kind,arg,mode){const P=$('panel'),y=panelNow&&String(panelNow)===S
   if(kind==='shed')h=shedHTML();
   if(kind==='help')h='<h2>How to play</h2>'+[
     ['🕹️ Walk','Drag the round circle at the bottom left. Swipe the screen to look around.'],
+    ['🎆 New Year','Tap New Year for fireworks, firecrackers, a candlelight dinner and a wish for your partner.'],
     ['🎁 Love and flowers','Pluck flowers, then stand near your partner and tap Give flowers. You can also send surprises. Missions shows three new things to do together each day.'],
     ['🏠 Find home','Tap Find home under the map. Follow the arrow to the yellow light, or tap Take me home.'],
     ['🟡 Big button','Walk close to something. The yellow button at the bottom right shows what you can do.'],
@@ -719,7 +738,7 @@ function open(kind,arg,mode){const P=$('panel'),y=panelNow&&String(panelNow)===S
     ['👘 Clothes','Buy at the clothing shop, open your Bag, tap Wear.'],
     ['🎣 Fishing','Go to the small wooden dock. Tap Cast line. When the float shakes, tap REEL IN!'],
     ['🏔️ Explore','Try the mountains, the cave in the west and the waterfalls.'],
-    ['💬 Chat and 📞 Call','Both of you must be in the game. Allow the microphone when your phone asks.'],
+    ['💬 Chat, 📞 Call and 📹 Video','Both of you must be in the game. Allow the microphone and camera when your phone asks.'],
     ['🏠 Build our house','Go to the red dot on the map. Collect wood, stone and earth, then start. It takes 2 real days.'],
     ['🛖 Animal land','The light brown dot on the map. Build the shelter and your animals move there.'],
     ['🏊 Swimming','Walk into the river to swim. Not while it rains.'],
@@ -809,26 +828,33 @@ let call=null; // {id, state:'calling'|'ringing'|'connecting'|'talking', pc, mic
 const RTC={iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]};
 function callScreen(text){const el=id=>document.getElementById(id);el('call').hidden=!call;if(!call)return;
   el('calltext').textContent=text;el('answer').hidden=call.state!=='ringing';el('mute').hidden=!call.mic;
-  el('hang').textContent=call.state==='ringing'?'❌ Decline':'❌ End'}
+  el('hang').textContent=call.state==='ringing'?'❌ Decline':'❌ End';
+  el('call').classList.toggle('video',!!call.video);el('videos').hidden=!(call.video&&call.mic);el('camoff').hidden=!(call.video&&call.mic);
+  if(call.video&&call.mic&&el('mine').srcObject!==call.mic)el('mine').srcObject=call.mic}
 function endCall(note,quiet){if(!call)return;const c=call;call=null;clearTimeout(c.timer);if(!quiet)tell('rtc',{t:'end',id:c.id});
-  if(c.mic)c.mic.getTracks().forEach(t=>t.stop());if(c.pc)c.pc.close();document.getElementById('voice').srcObject=null;
+  if(c.mic)c.mic.getTracks().forEach(t=>t.stop());if(c.pc)c.pc.close();document.getElementById('voice').srcObject=null;for(const id of['mine','theirs'])document.getElementById(id).srcObject=null;
+  document.getElementById('camoff').textContent='📷 Camera off';
   document.getElementById('mute').textContent='🎙️ Mute';callScreen();if(note)toast(note)}
 async function getMic(c){
-  try{const mic=await navigator.mediaDevices.getUserMedia({audio:true});if(call!==c){mic.getTracks().forEach(t=>t.stop());return false}c.mic=mic;return true}
-  catch(e){if(call===c)endCall('Please allow the microphone to make a call.');return false}}
+  try{const mic=await navigator.mediaDevices.getUserMedia({audio:true,video:c.video?{facingMode:'user',width:{ideal:480},height:{ideal:640}}:false});if(call!==c){mic.getTracks().forEach(t=>t.stop());return false}c.mic=mic;return true}
+  catch(e){if(call===c)endCall(c.video?'Please allow the camera and microphone for a video call.':'Please allow the microphone to make a call.');return false}}
 function makePeer(c){const pc=c.pc=new RTCPeerConnection(RTC);c.mic.getTracks().forEach(t=>pc.addTrack(t,c.mic));
   pc.onicecandidate=e=>{if(e.candidate&&call===c)tell('rtc',{t:'ice',id:c.id,c:e.candidate.toJSON()})};
-  pc.ontrack=e=>{const a=document.getElementById('voice');a.srcObject=e.streams[0];a.play().catch(()=>{})};
+  pc.ontrack=e=>{const a=document.getElementById('voice');a.srcObject=e.streams[0];a.play().catch(()=>{});if(c.video){const v=document.getElementById('theirs');v.srcObject=e.streams[0];v.play().catch(()=>{})}};
   pc.onconnectionstatechange=()=>{if(call!==c)return;
-    if(pc.connectionState==='connected'){clearTimeout(c.timer);c.state='talking';callScreen('🔊 Talking with '+partnerName())}
+    if(pc.connectionState==='connected'){clearTimeout(c.timer);c.state='talking';callScreen((c.video?'📹 ':'🔊 ')+'Talking with '+partnerName())}
     if(pc.connectionState==='failed')endCall('The call could not connect. Try the same Wi-Fi, or try again.')};
   return pc}
 async function addIce(c){while(c.pc&&c.pc.remoteDescription&&c.ice.length){try{await c.pc.addIceCandidate(c.ice.shift())}catch(e){}}}
-document.getElementById('callbtn').onclick=async()=>{if(call)return;
+const startCall=async video=>{if(call)return;
   if(!joined||!partnerHere)return toast('Your partner must be in the game to call.');
-  const c=call={id:Date.now()+'-'+S.who,state:'calling',ice:[]};callScreen('Calling '+partnerName()+'…');
+  const c=call={id:Date.now()+'-'+S.who,state:'calling',video,ice:[]};callScreen('Calling '+partnerName()+'…');
   if(!await getMic(c))return;callScreen('Calling '+partnerName()+'…');
-  c.timer=setTimeout(()=>{if(call===c)endCall('No answer.')},30000);tell('rtc',{t:'ring',id:c.id})};
+  c.timer=setTimeout(()=>{if(call===c)endCall('No answer.')},30000);tell('rtc',{t:'ring',id:c.id,video})};
+document.getElementById('callbtn').onclick=()=>startCall(false);
+document.getElementById('videobtn').onclick=()=>startCall(true);
+document.getElementById('camoff').onclick=()=>{const t=call&&call.mic&&call.mic.getVideoTracks()[0];if(!t)return;t.enabled=!t.enabled;
+  document.getElementById('camoff').textContent=t.enabled?'📷 Camera off':'📷 Camera on'};
 document.getElementById('answer').onclick=async()=>{const c=call;if(!c||c.state!=='ringing')return;c.state='connecting';callScreen('Connecting…');
   if(!await getMic(c))return;callScreen('Connecting…');clearTimeout(c.timer);c.timer=setTimeout(()=>{if(call===c)endCall('The call could not connect.')},30000);
   tell('rtc',{t:'accept',id:c.id})};
@@ -839,8 +865,8 @@ async function gotRtc(p){if(!p||p.s!==1-S.who)return;
   if(p.t==='ring'){
     if(call){ // both pressed Call at the same moment: player 1's call wins
       if(call.state==='calling'&&S.who===1)endCall(null,true);else return}
-    const c=call={id:p.id,state:'ringing',ice:[]};c.timer=setTimeout(()=>{if(call===c)endCall('Missed call',true)},30000);
-    if(navigator.vibrate)navigator.vibrate([300,200,300]);return callScreen('📞 '+partnerName()+' is calling you')}
+    const c=call={id:p.id,state:'ringing',video:!!p.video,ice:[]};c.timer=setTimeout(()=>{if(call===c)endCall('Missed call',true)},30000);
+    if(navigator.vibrate)navigator.vibrate([300,200,300]);return callScreen((c.video?'📹 ':'📞 ')+partnerName()+' is '+(c.video?'video ':'')+'calling you')}
   const c=call;if(!c||p.id!==c.id)return;
   try{
     if(p.t==='end')return endCall('Call ended',true);
@@ -960,7 +986,7 @@ function worldFrame(dt){
     riverGain.gain.setTargetAtTime(level,audio.currentTime,.3);rainGain.gain.setTargetAtTime(wetNow*(indoors?.12:.4),audio.currentTime,.5)}}
 
 /* ========== SLEEPING, DAY AND NIGHT ========== */
-const dayNow=()=>(Date.now()/420000+.36)%1; // one full day and night takes 7 minutes
+const dayNow=()=>window.nyNight>Date.now()?.02:(Date.now()/420000+.36)%1; // one full day and night takes 7 minutes
 const isNight=()=>{const d=dayNow();return d<.25||d>=.77};
 const sunriseIn=()=>Math.ceil(((.25-dayNow()+1)%1)*420);
 let resting=null;
@@ -1157,6 +1183,93 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[data-love
   if(k==='own'||k==='note'){if(!text)return toast('Write your words first.');sendSurprise({kind:k==='own'?'mission':'note',text});again()}
   if(k==='flowers'){if(!l.flowers.length)return toast('Pluck some flowers first.');const f=l.flowers;l.flowers=[];sendSurprise({kind:'flowers',text:text||'These are for you.',flowers:f});again()}});
 
+/* ========== NEW YEAR: fireworks, firecrackers, candlelight dinner, midnight ========== */
+let dinner=false,showT=0,shotT=0,nyClock=0,nyDone=0;
+const TABLE=[-11,6],NYC=[0xff4f7b,0xffd23f,0x5ad1ff,0x9dff6a,0xd58bff,0xffffff,0xff8a3d];
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),r=g.createRadialGradient(32,32,2,32,32,32);
+  r.addColorStop(0,'#fff');r.addColorStop(.35,'rgba(255,255,255,.8)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+const bursts=[];
+function burst(x,y,z,color,n,speed,size,heart,right){const pos=new Float32Array(n*3),vel=[];
+  for(let i=0;i<n;i++){pos.set([x,y,z],i*3);
+    if(heart){const a=i/n*Math.PI*2,hx=16*Math.sin(a)**3/16,hy=(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/16,k=speed*rnd(.92,1.05);vel.push([right.x*hx*k,hy*k,right.z*hx*k])}
+    else{const a=Math.random()*Math.PI*2,b=Math.acos(rnd(-1,1)),k=speed*rnd(.65,1);vel.push([Math.sin(b)*Math.cos(a)*k,Math.cos(b)*k,Math.sin(b)*Math.sin(a)*k])}}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  const p=new THREE.Points(geo,new THREE.PointsMaterial({color,size,map:glowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+  p.frustumCulled=false;scene.add(p);bursts.push({p,vel,t:0,life:heart?2.4:1.8,g:heart?.6:3})}
+function firework(){const d=new THREE.Vector3();camera.getWorldDirection(d);d.y=0;d.normalize();const right=new THREE.Vector3(-d.z,0,d.x),far=rnd(24,34),side=rnd(-8,8);
+  const x=camera.position.x+d.x*far+right.x*side,z=camera.position.z+d.z*far+right.z*side,y=camera.position.y+rnd(3,11),c=NYC[Math.floor(Math.random()*NYC.length)],heart=Math.random()<.25;
+  burst(x,y,z,heart?0xff4f7b:c,heart?90:110,heart?5:7,1.1,heart,right);if(!heart)burst(x,y,z,0xffffff,30,3,.7);
+  tone(rnd(70,110),0,.7,.3,'triangle');for(let i=0;i<7;i++)tone(rnd(1800,3800),.15+i*.05,.05,.03,'square')}
+/* firecrackers: a red string on the ground that pops one by one */
+let crackers=null;
+function firecrackers(){if(crackers)return;const f=folk[S.who],x=f.position.x-Math.sin(yaw)*2.6,z=f.position.z-Math.cos(yaw)*2.6,g=new THREE.Group();scene.add(g);
+  const list=Array.from({length:18},(_,i)=>{const cx=x+(i-8.5)*.22,cz=z+(i%2?.18:-.18),y=terrain(cx,cz)+.18,m=cyl(.07,.07,.34,0xd8261c,cx,y,cz,g);m.rotation.x=i%2?1.2:-1.2;return m});
+  crackers={g,list,i:0,t:.8}}
+/* the dinner table */
+const feast=new THREE.Group();feast.visible=false;scene.add(feast);
+const flames=[],candleLight=new THREE.PointLight(0xffb35a,0,9);scene.add(candleLight);
+const lit=c=>new THREE.MeshBasicMaterial({color:c,fog:false});
+const add=(geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);feast.add(o);return o};
+{cyl(.95,.95,.1,0xb3202c,0,1,0,feast,20);cyl(.97,1.05,.28,0xd63a45,0,.83,0,feast,20);cyl(.12,.2,.85,0x5a3218,0,.43,0,feast);
+ for(const s of[-1,1]){box(.7,.12,.7,0x7a4520,s*1.35,.55,0,feast);box(.12,1,.7,0x7a4520,s*1.72,1,0,feast);
+   cyl(.24,.15,.06,0xffffff,s*.55,1.08,.18,feast,14);ball(.1,0xd9543a,s*.55,1.14,.18,feast);cyl(.07,.05,.24,0xffd36b,s*.55,1.17,-.3,feast)}
+ cyl(.22,.14,.12,0xf4f0e6,0,1.11,.45,feast,14);for(let i=0;i<5;i++)cone(.035,.2,0x4a9b3a,-.1+i*.05,1.21,.45,feast).rotation.z=i-2;
+ cyl(.26,.2,.05,0xc9a86a,-.05,1.08,-.45,feast,14);for(let i=0;i<5;i++){const m=ball(.085,0xfff1d6,-.05+Math.cos(i*1.26)*.13,1.15,-.45+Math.sin(i*1.26)*.13,feast);m.scale.y=.75}
+ cyl(.2,.2,.17,0xffd1e2,0,1.14,0,feast,16);cyl(.2,.2,.03,0xffffff,0,1.24,0,feast,16);
+ for(const[x,z]of[[-.32,0],[.32,0],[0,.2]]){cyl(.035,.035,.34,0xfff4e0,x,1.22,z,feast);flames.push(add(new THREE.SphereGeometry(.055,8,6),lit(0xffc93c),x,1.45,z))}
+ /* a heart of rose petals on the ground */
+ for(let i=0;i<46;i++){const a=i/46*Math.PI*2,p=add(new THREE.CircleGeometry(.13,7),lit(i%3?0xd92b4b:0xff7a9a),2.7*Math.sin(a)**3,.05+(i%2)*.005,-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/6);p.rotation.x=-Math.PI/2}
+ /* lanterns on a string */
+ for(const s of[-1,1])cyl(.06,.08,3.4,0x5a3218,s*3,1.7,-1.6,feast);
+ for(let i=0;i<=14;i++){const k=i/14;add(new THREE.SphereGeometry(.1,8,6),lit(NYC[i%NYC.length]),-3+k*6,3.35-Math.sin(k*Math.PI)*.55,-1.6)}}
+const seatX=i=>TABLE[0]+(i?1.35:-1.35);
+function startDinner(){if(!farm)return;if(resting)getUp();dismount();dropHands(true);fishing=null;sitting=false;indoors=false;dinner=true;folk[S.who].userData.wet=Math.min(folk[S.who].userData.wet||0,.01);
+  const f=folk[S.who],x=seatX(S.who);f.position.set(x,terrain(...TABLE),TABLE[1]);f.rotation.y=S.who?-Math.PI/2:Math.PI/2;yaw=0;snap=true;sendMe(true);
+  window.nyNight=Date.now()+10*60000;showFeast();tell('ny',{k:'dinner'});toast(partnerHere?'Dinner is ready ❤️ Move your circle to stand up.':'Dinner is ready. Your partner can join from New Year.');
+  [523,659,784,659,880,784,659,523].forEach((n,i)=>tone(n,i*.45,.9,.07))}
+let feastUntil=0;
+function showFeast(){feastUntil=Date.now()+10*60000;feast.visible=true;feast.position.set(TABLE[0],terrain(...TABLE),TABLE[1])}
+function endDinner(){dinner=false;const f=folk[S.who];f.position.z=TABLE[1]+1.6;f.position.y=groundY(f.position.x,f.position.z);f.userData.legs.concat(f.userData.arms).forEach(a=>a.rotation.x=0);
+  if(showT<=0)window.nyNight=0;sendMe(true)}
+function party(secs){showT=Math.max(showT,secs);window.nyNight=Math.max(window.nyNight||0,Date.now()+secs*1000+3000);shotT=0}
+function gotNY(p){if(!p||p.s!==1-S.who)return;
+  if(p.k==='fw'){party(20);toast('🎆 '+partnerName()+' is lighting fireworks!')}
+  if(p.k==='cr'){toast('🧨 '+partnerName()+' is lighting firecrackers!');if(other().visible&&apart()<20){for(let i=0;i<14;i++)tone(rnd(200,900),.8+i*.17,.07,.14,'square')}}
+  if(p.k==='dinner'){showFeast();toast('🕯️ '+partnerName()+' is waiting at dinner. Tap New Year.')}}
+$('nybtn').onclick=()=>{$('nymenu').hidden=!$('nymenu').hidden};
+$('nymenu').onclick=e=>{const b=e.target.closest('button[data-ny]');if(!b)return;const k=b.dataset.ny;$('nymenu').hidden=true;
+  if((k==='fw'||k==='cr')&&indoors)return toast('Go outside first.');
+  if(k==='fw'){party(25);tell('ny',{k});toast('🎆 Look at the sky!')}
+  if(k==='cr'){firecrackers();tell('ny',{k})}
+  if(k==='dinner')startDinner();
+  if(k==='wish'){sendSurprise({kind:'note',text:'Happy New Year, my love ❤️ I want to spend this year with you.'})}};
+const newYear=t=>{const d=new Date(t);return new Date(d.getFullYear()+(d.getMonth()===11?1:0),0,1)};
+let hnyUntil=0,hearts=0;
+function nyFrame(dt){const t=now(),inGame=!!farm&&$('lobby').hidden;$('nybtn').hidden=!inGame;if(!inGame){$('nymenu').hidden=$('count').hidden=$('hny').hidden=true;return}
+  /* countdown to midnight on this phone's own clock */
+  if((nyClock-=dt)<0){nyClock=.25;const target=newYear(t),left=target-t,year=target.getFullYear(),c=$('count');
+    if(left>0&&left<=864e5){const sec=Math.ceil(left/1000),h=Math.floor(sec/3600),m=Math.floor(sec/60)%60;c.hidden=false;c.textContent='⏳ '+year+' in '+(h?h+'h '+m+'m':m?m+'m '+sec%60+'s':sec+'s')}
+    else if(left<=0&&left>-7*864e5){c.hidden=false;c.textContent='🎊 Happy '+year+'!'}else c.hidden=true;
+    if(left<=0&&left>-10*60000&&nyDone!==year){nyDone=year;hnyUntil=Date.now()+15000;$('hny').textContent='🎆 Happy New Year '+year+' ❤️';party(60);if(dinner)hearts=0}}
+  $('hny').hidden=Date.now()>hnyUntil;if(!$('hny').hidden)$('count').hidden=true;
+  if(showT>0){showT-=dt;if((shotT-=dt)<0&&!indoors){shotT=rnd(.3,.8);firework()}}
+  for(let i=bursts.length-1;i>=0;i--){const b=bursts[i],a=b.p.geometry.attributes.position;b.t+=dt;
+    b.vel.forEach((v,j)=>{v[0]*=1-dt*.9;v[1]=v[1]*(1-dt*.9)-b.g*dt;v[2]*=1-dt*.9;a.array[j*3]+=v[0]*dt*1.6;a.array[j*3+1]+=v[1]*dt*1.6;a.array[j*3+2]+=v[2]*dt*1.6});a.needsUpdate=true;
+    b.p.material.opacity=Math.max(0,1-(b.t/b.life)**2);if(b.t>b.life){scene.remove(b.p);b.p.geometry.dispose();b.p.material.dispose();bursts.splice(i,1)}}
+  if(crackers&&(crackers.t-=dt)<0){const m=crackers.list[crackers.i++];if(m){m.visible=false;const p=m.position;burst(p.x,p.y+.2,p.z,crackers.i%2?0xffd23f:0xff6a2a,28,3.2,.4);tone(rnd(200,900),0,.07,.2,'square');crackers.t=.17}
+    else{scene.remove(crackers.g);crackers.g.traverse(o=>o.geometry&&o.geometry.dispose());crackers=null}}
+  if(feast.visible&&Date.now()>feastUntil&&!dinner)feast.visible=false;
+  flames.forEach((f,i)=>f.scale.set(1,1.4+Math.sin(T*13+i*2)*.35,1));
+  candleLight.intensity=feast.visible?1.1+Math.sin(T*11)*.12:0;candleLight.position.set(TABLE[0],2.1,TABLE[1]);
+  if(dinner&&indoors)endDinner();
+  folk.forEach((f,i)=>{const at=feast.visible&&f.visible&&Math.abs(f.position.x-seatX(i))<.3&&Math.abs(f.position.z-TABLE[1])<.3;
+    if(at){pose(f,true);f.position.y=terrain(...TABLE)-.05;f.rotation.y=i?-Math.PI/2:Math.PI/2;f.userData.arms[i?0:1].rotation.x=-.9-Math.max(0,Math.sin(T*1.7+i*3))*1.1;f.userData.sat=true}
+    else if(f.userData.sat){f.userData.sat=false;f.userData.legs.concat(f.userData.arms).forEach(a=>a.rotation.x=0)}});
+  if(dinner){window.nyNight=Math.max(window.nyNight,Date.now()+2000);feastUntil=Date.now()+10*60000;
+    if(folk[1-S.who].userData.sat&&(hearts-=dt)<0){hearts=7;showFeel(0,'love');showFeel(1,'love')}
+    camera.position.set(TABLE[0],terrain(...TABLE)+3.8,TABLE[1]+9);camera.lookAt(TABLE[0],terrain(...TABLE)+3.3,TABLE[1]-1)}
+  else if(showT>0&&!indoors){const p=folk[S.who].position;camera.position.set(p.x+Math.sin(yaw)*9,p.y+3.6,p.z+Math.cos(yaw)*9);camera.lookAt(p.x,p.y+5.5,p.z);snap=false}}
+
 /* ========== FIND MY HOUSE ========== */
 let guiding=false;
 /* the house you built is home once it is finished; before that, the cottage */
@@ -1265,13 +1378,14 @@ const flies=Array.from({length:25},()=>{const m=new THREE.Mesh(new THREE.SphereG
 
 let frames=0,checked=false,slow=false;const t0=performance.now();
 function frame(){
-  const dt=Math.min(clock.getDelta(),.05);T+=dt;dayTime=(Date.now()/420000+.36)%1;
+  const dt=Math.min(clock.getDelta(),.05);T+=dt;dayTime=dayNow();
   const me=folk[S.who],other=folk[1-S.who];
   let ix=move.x+(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),iy=move.y+(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);
   if(!$('panel').hidden||!farm||resting)ix=iy=0;
+  if(dinner&&Math.hypot(ix,iy)>.1)endDinner();
   const cy=indoors?0:yaw,dx=ix*Math.cos(cy)+iy*Math.sin(cy),dz=-ix*Math.sin(cy)+iy*Math.cos(cy);
   if(sitting&&Math.hypot(ix,iy)>.1){sitting=false;me.position.y=0;me.position.x=5.2}
-  if(!sitting&&!resting){
+  if(!sitting&&!resting&&!dinner){
     step(me,dx,dz,dt,riding[S.who]?14:inWater(me.position.x,me.position.z)?4:8);
     if(Math.hypot(dx,dz)>.05)fishing=null;
   }
@@ -1295,7 +1409,7 @@ function frame(){
   animatePick(dt);
   animateFishing(dt);
   setRiver(season()===1);
-  wetNow=wet0();if(wetNow>.2&&inWater(me.position.x,me.position.z)){const side=me.position.x<riverX(me.position.z)?-1:1;me.position.x=riverX(me.position.z)+side*(riverHalf+.7);me.position.y=groundY(me.position.x,me.position.z);toast('It is raining! Out of the river.')}
+  wetNow=window.nyNight>Date.now()?0:wet0();if(wetNow>.2&&inWater(me.position.x,me.position.z)){const side=me.position.x<riverX(me.position.z)?-1:1;me.position.x=riverX(me.position.z)+side*(riverHalf+.7);me.position.y=groundY(me.position.x,me.position.z);toast('It is raining! Out of the river.')}
   worldFrame(dt);
   ripple.visible=inWater(mx,mz);if(ripple.visible){ripple.position.set(mx,waterY+.05,mz);ripple.scale.setScalar(1+(T*1.5%1)*.8)}
   // day and night: 0 = midnight, .5 = noon
@@ -1309,7 +1423,7 @@ function frame(){
     const dry=S.plots.findIndex(p=>p.s=='planted'&&!p.water);if(G&&!working&&dry>=0)act('water',{i:dry})}
   if(indoors){scene.background.setHex(0x3b2a20);scene.fog.color.setHex(0x3b2a20)}
   sky.visible=clouds.visible=sunBall.visible=!indoors;
-  sun.intensity=(.7-.55*night)*(1-wet*.5);hemi.intensity=.62-.3*night;panes.emissive.setHex(night>.4?0xffb347:0);
+  sun.intensity=(.7-.55*night)*(1-wet*.5);hemi.intensity=.62-.3*night;panes.emissive.setHex(night>.4?0xffb347:0);if(window.nyNight>Date.now()){hemi.intensity=.5;sun.intensity=.22}
   ground.visible=!indoors;stars.material.opacity=night;stars.position.set(mx,0,mz);sky.position.set(mx,0,mz);
   const ang=(dayTime-.25)*Math.PI*2;sunBall.position.set(mx+Math.cos(ang)*700,Math.sin(ang)*520,mz-560);stars.visible=night>.05&&!indoors;
   flies.forEach(f=>{const[x,z,p]=f.userData;f.visible=night>.4;f.position.set(x+Math.sin(T*.7+p),1+Math.sin(T*1.3+p)*.5,z+Math.cos(T*.5+p))});
@@ -1330,6 +1444,7 @@ function frame(){
   wetFrame(dt);
   loveFrame(dt);
   bouquetFrame(dt);
+  nyFrame(dt);
   renderer.render(scene,camera);requestAnimationFrame(frame)}
 /* ========== 14. ONLINE: accounts, farm, invitation, live movement ========== */
 // These two values are safe to publish. Database rules protect the data.
@@ -1381,6 +1496,7 @@ async function connect(){
   channel.on('broadcast',{event:'move'},({payload})=>gotMove(payload))
     .on('broadcast',{event:'sync'},()=>refresh())
     .on('broadcast',{event:'gift'},({payload})=>gotGift(payload))
+    .on('broadcast',{event:'ny'},({payload})=>gotNY(payload))
     .on('broadcast',{event:'gotgift'},({payload})=>gotGot(payload))
     .on('broadcast',{event:'chat'},({payload})=>gotChat(payload))
     .on('broadcast',{event:'rtc'},({payload})=>gotRtc(payload))
